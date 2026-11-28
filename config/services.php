@@ -53,6 +53,12 @@ return [
         'version' => env('GOOGLE_ADS_API_VERSION', 'v23'),
     ],
 
+    // API de solo lectura para el MCP de medios (2026-11-28). El token vive en
+    // Secret Manager (ZxDashboardMcpMediosToken); sin él, la API responde 401.
+    'mcp_medios' => [
+        'token' => env('MCP_MEDIOS_TOKEN'),
+    ],
+
     // Para el futuro importar:appsflyer-api (ver plan de 2026-08-11) --
     // buffer_atribucion_dias es cuántos días recientes se excluyen del
     // cálculo automático de "hasta" porque AppsFlyer todavía no terminó de
