@@ -65,6 +65,16 @@ class Creativo extends Model
         ];
     }
 
+    /**
+     * Recorta un nombre al largo de su columna (caracteres, no bytes). Hay
+     * anuncios de TikTok cuyo nombre es todo el copy (Panamá, 2026-12-01) y
+     * tronaban la carga completa; el texto entero ya queda en `copy`.
+     */
+    public static function recortar(?string $texto, int $largo): ?string
+    {
+        return $texto === null ? null : mb_substr($texto, 0, $largo);
+    }
+
     public function pais(): BelongsTo
     {
         return $this->belongsTo(Pais::class);

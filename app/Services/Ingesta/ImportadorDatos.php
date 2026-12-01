@@ -713,9 +713,9 @@ class ImportadorDatos
             $creativo = Creativo::updateOrCreate(
                 ['ad_id' => $card['adId'], 'pais_id' => $pais->id],
                 [
-                    'nombre_comun' => $card['arte'],
-                    'nombre_completo' => $card['adNameShort'],
-                    'nombre_campania' => ($card['campaignName'] ?? '') !== '' ? $card['campaignName'] : null,
+                    'nombre_comun' => Creativo::recortar($card['arte'], 255),
+                    'nombre_completo' => Creativo::recortar($card['adNameShort'], 500),
+                    'nombre_campania' => ($card['campaignName'] ?? '') !== '' ? Creativo::recortar($card['campaignName'], 255) : null,
                     'copy' => $card['copy'] ?? null,
                     'imagen_url' => $imagenUrl,
                     'plataforma' => $plataforma,
@@ -727,7 +727,7 @@ class ImportadorDatos
                     'funnel_propio' => $card['funnelPropio'] ?? null,
                     'tipo_campania' => $card['tipoCampania'] ?? null,
                     'tipo_campania_nombre' => $card['tipoCampaniaNombre'] ?? null,
-                    'nombre_conjunto' => ($card['conjuntoName'] ?? null) ?: null,
+                    'nombre_conjunto' => Creativo::recortar(($card['conjuntoName'] ?? null) ?: null, 255),
                     // Sin post en esta corrida se conserva el que ya tenía.
                     ...(! empty($card['postId']) ? ['post_id' => $card['postId']] : []),
                     'fecha_carga' => $desde,
