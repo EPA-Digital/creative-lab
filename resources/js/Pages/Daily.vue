@@ -1489,22 +1489,43 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
     min-width: 260px;
     max-width: 320px;
     font-weight: 400;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    white-space: normal;
 }
 .campania small {
     display: block;
     font-size: 0.6rem;
+    line-height: 1.4;
     color: var(--text-faint);
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 300px;
-    margin-top: 3px;
+    margin-top: 5px;
 }
 .campania .sin-datos {
     color: var(--yellow);
 }
 .nombre-comun {
+    display: flex;
+    max-width: 100%;
     font-size: 0.8rem;
     font-weight: 500;
+    line-height: 1.35;
+}
+/* Nombres largos: bajan de renglón dentro de la columna en vez de taparle Status. */
+.nombre-comun :deep(.ver) {
+    max-width: 100%;
+    align-items: flex-start;
+    text-align: left;
+}
+.nombre-comun :deep(.texto) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.nombre-comun :deep(.lapiz) {
+    margin-top: 3px;
 }
 .kpi {
     font-size: 0.66rem;
@@ -1651,12 +1672,14 @@ tr.apagada .fija small {
 .ajustes thead th.hoy {
     color: var(--amber);
 }
+/* Igual que en la tabla principal: el nombre completo, en varios renglones si hace falta. */
 .nombre-ajuste {
     display: block;
-    max-width: 260px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    max-width: 300px;
     font-weight: 500;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 .pct-ajuste {
     font-size: 0.66rem;
