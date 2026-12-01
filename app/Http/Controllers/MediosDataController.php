@@ -137,7 +137,9 @@ class MediosDataController extends Controller
     public function importar(Request $request, string $pais): JsonResponse
     {
         $paisModelo = $this->paisDesdeSlug($pais);
-        $request->validate(['archivo' => ['required', 'file', 'max:20480']]);
+        // 30 MB: el export del año completo ya pasa de 20 MB (México, dic 2026: 26.8 MB).
+        // Mismo tope que docker/php.ini y nginx; más arriba choca con los 32 MiB de Cloud Run.
+        $request->validate(['archivo' => ['required', 'file', 'max:30720']]);
 
         try {
             $resultado = (new LectorDataMedios($pais))->leer((string) file_get_contents($request->file('archivo')->getRealPath()));

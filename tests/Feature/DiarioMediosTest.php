@@ -44,6 +44,16 @@ class DiarioMediosTest extends TestCase
         ]);
     }
 
+    public function test_acepta_archivos_de_hasta_30_mb(): void
+    {
+        $user = $this->usuario();
+        // 26.8 MB (data.medios de México de un año) pasa la validación de tamaño.
+        $this->actingAs($user)->postJson('/tada/pais/ecuador/medios-data/importar', ['archivo' => UploadedFile::fake()->create('data.medios.csv', 26800)])
+            ->assertStatus(422)->assertJsonMissingPath('errors.archivo');
+        $this->actingAs($user)->postJson('/tada/pais/ecuador/medios-data/importar', ['archivo' => UploadedFile::fake()->create('data.medios.csv', 31000)])
+            ->assertJsonValidationErrors('archivo');
+    }
+
     public function test_importa_data_medios_y_reemplaza_los_dias(): void
     {
         $user = $this->usuario();
