@@ -37,7 +37,7 @@ function estadoTotal(tecleado, repartido, ads) {
 }
 
 function adsTotales(p) {
-    return (p.cuentas || []).reduce((s, c) => s + c.ads, 0) + (p.sin_cuenta?.ads || 0);
+    return (p.cuentas || []).reduce((s, c) => s + c.ads, 0) + (p.sin_cuenta?.ads || 0) + (p.resultados_sin_gasto?.ads || 0);
 }
 </script>
 
@@ -147,6 +147,33 @@ function adsTotales(p) {
                     </thead>
                     <tbody>
                         <tr v-for="c in p.dtc_no_paid.campanias" :key="c.campania">
+                            <td class="mono conciliacion-campania">{{ c.campania }}</td>
+                            <td class="num mono">{{ n(c.ads) }}</td>
+                            <td class="num mono">{{ n(c.af_nc) }}</td>
+                            <td class="num mono">{{ n(c.af_orders) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div v-if="p.resultados_sin_gasto?.ads" class="conciliacion-grupo">
+                <h4 class="h4-con-info">
+                    Resultados sin gasto
+                    <InfoTip etiqueta="Qué significa">
+                        Anuncios apagados o encendidos sin costo, impresiones ni installs en el periodo, pero con NC u órdenes
+                        atribuidas en AppsFlyer. Entran al reparto de la venta real, igual que en el sheet.
+                    </InfoTip>
+                </h4>
+                <p class="date-hint conciliacion-nota">
+                    {{ n(p.resultados_sin_gasto.ads) }} anuncio(s) · {{ n(p.resultados_sin_gasto.af_nc) }} NC de AppsFlyer → {{ n(p.resultados_sin_gasto.nc) }} NC
+                    y {{ n(p.resultados_sin_gasto.orders) }} órdenes asignadas.
+                </p>
+                <table class="conciliacion-tabla">
+                    <thead>
+                        <tr><th>Campaña</th><th class="num">Anuncios</th><th class="num">NC AppsFlyer</th><th class="num">Órdenes AppsFlyer</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="c in p.resultados_sin_gasto.campanias" :key="c.campania">
                             <td class="mono conciliacion-campania">{{ c.campania }}</td>
                             <td class="num mono">{{ n(c.ads) }}</td>
                             <td class="num mono">{{ n(c.af_nc) }}</td>

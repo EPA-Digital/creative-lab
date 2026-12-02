@@ -591,6 +591,8 @@ class ImportadorDatos
         // Filtrando acá, calcularVentaReal reparte el total SOLO entre los
         // ads que sí van a quedar guardados -- la suma final en BD cuadra
         // exacto con el total tecleado (salvo redondeo por ad, +-1).
+        // Desde 2026-12-02 solo se descarta lo que tampoco trae NC ni
+        // órdenes; los "resultados sin gasto" se quedan y se guardan.
         $sinActividadDescartados = 0;
         $cards = [];
         foreach ($cardsCrudas as $card) {
@@ -598,6 +600,9 @@ class ImportadorDatos
                 $sinActividadDescartados++;
 
                 continue;
+            }
+            if (self::esResultadoSinGasto($card)) {
+                $card['resultadoSinGasto'] = true;
             }
             $cards[] = $card;
         }
@@ -634,7 +639,9 @@ class ImportadorDatos
         // TikTok, actividad de 4 meses en Meta) solo sobre ese subconjunto.
         $adIdsSinMatch = [];
         foreach ($cardsConVenta as $card) {
-            if (($card['tieneMeta'] ?? false) === false) {
+            // Los "resultados sin gasto" no se revisan: no tener costo es lo
+            // esperado y su tipo (DTC/BRD) sale del nombre de la campaña.
+            if (($card['tieneMeta'] ?? false) === false && empty($card['resultadoSinGasto'])) {
                 $adIdsSinMatch[] = $card['adId'];
             }
         }
@@ -959,12 +966,33 @@ class ImportadorDatos
      * card -- vienen directo de la API de costos (Meta/TikTok) y de
      * AppsFlyer, sin depender de ningún lookup a BD, así que este chequeo se
      * puede hacer ANTES de decidir si vale la pena tocar creativos/
-     * resultados. No se chequean nc/orders acá a propósito: si installs=0,
-     * su share de venta_real ya sale en 0 por construcción (ver
-     * VentaRealYAgrupacion::calcularVentaReal), así que agregarlos sería
-     * redundante.
+     * resultados. Desde 2026-12-02 también exige 0 NC y 0 órdenes de
+     * AppsFlyer: el reparto pesa por NC y órdenes, no por installs, así que
+     * un anuncio sin installs pero con conversiones atribuidas sí tiene
+     * share (ver esResultadoSinGasto).
      */
     private static function esSinActividad(array $card): bool
+    {
+        return self::sinGasto($card)
+            && ($card['newCustomers'] ?? 0) <= 0
+            && ($card['orders'] ?? 0) <= 0;
+    }
+
+    /**
+     * "Resultados sin gasto" (2026-12-02, pedido explícito): anuncio
+     * apagado o encendido sin costo, impresiones, clics ni installs en el
+     * periodo, pero con NC u órdenes atribuidas en AppsFlyer. Entra al
+     * reparto de la venta real igual que en el sheet de referencia (México
+     * nov: 78 anuncios de Meta, 28 NC y 1,262 recompras de AppsFlyer); antes
+     * se descartaba y su parte se repartía entre los demás anuncios.
+     */
+    public static function esResultadoSinGasto(array $card): bool
+    {
+        return self::sinGasto($card)
+            && (($card['newCustomers'] ?? 0) > 0 || ($card['orders'] ?? 0) > 0);
+    }
+
+    private static function sinGasto(array $card): bool
     {
         return ($card['cost'] ?? 0) <= 0
             && ($card['impressions'] ?? 0) <= 0

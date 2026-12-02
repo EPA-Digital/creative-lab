@@ -96,6 +96,21 @@ class DatosMensualesTest extends TestCase
             ->assertJsonPath('filas.0.adId', '1');
     }
 
+    public function test_por_anuncio_marca_los_resultados_sin_gasto(): void
+    {
+        $this->sembrar();
+        $this->resultado($this->ec, '4', 'VID-APAGADO', '2026-09', ['nc' => 3, 'orders' => 45, 'tiene_meta' => false]);
+
+        $filas = collect($this->actingAs($this->usuario('junior'))
+            ->getJson('/tada/pais/ecuador/importar/mensual?mes=2026-09&agrupar=anuncio')
+            ->assertOk()->json('filas'))->keyBy('adId');
+
+        $this->assertTrue($filas['4']['sinGasto']);
+        $this->assertFalse($filas['1']['sinGasto']);
+        // Sin costo y sin venta real cargada no es "resultados sin gasto".
+        $this->assertFalse($filas['3']['sinGasto']);
+    }
+
     public function test_sin_mes_elige_el_mas_reciente(): void
     {
         $this->sembrar();

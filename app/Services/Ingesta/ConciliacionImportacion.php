@@ -17,6 +17,9 @@ use Illuminate\Support\Collection;
  *     Agrupado por campaña -- delata una cuenta que falta agregar.
  *   - ¿Cuánto del reparto se fue a DTC no paid (MLM/NON)? Informativo:
  *     entra al reparto como todos los canales.
+ *   - ¿Cuánto fue a "resultados sin gasto" (2026-12-02)? Anuncios sin
+ *     costo, impresiones ni installs con NC u órdenes de AppsFlyer; entran
+ *     al reparto como en el sheet y no cuentan como "sin cuenta".
  * Y si lo repartido cuadra con el total tecleado.
  */
 class ConciliacionImportacion
@@ -31,6 +34,9 @@ class ConciliacionImportacion
 
     /** @var array{ads: int, af_nc: float, af_orders: float, campanias: array<string, array{campania: string, ads: int, af_nc: float, af_orders: float}>} */
     private array $dtcNoPaid;
+
+    /** @var array{ads: int, af_nc: float, af_orders: float, nc: int, orders: int, campanias: array<string, array{campania: string, ads: int, af_nc: float, af_orders: float}>} */
+    private array $resultadosSinGasto;
 
     private int $ncRepartido = 0;
 
@@ -58,6 +64,7 @@ class ConciliacionImportacion
         }
         $this->sinCuenta = self::grupoVacio();
         $this->dtcNoPaid = self::grupoVacio();
+        $this->resultadosSinGasto = [...self::grupoVacio(), 'nc' => 0, 'orders' => 0];
     }
 
     public function registrar(array $card, bool $participa, ?int $nc, ?int $orders): void
@@ -75,6 +82,10 @@ class ConciliacionImportacion
             $c['nc'] += $nc ?? 0;
             $c['orders'] += $orders ?? 0;
             unset($c);
+        } elseif (! empty($card['resultadoSinGasto'])) {
+            self::acumular($this->resultadosSinGasto, $card, $afNc, $afOrders);
+            $this->resultadosSinGasto['nc'] += $nc ?? 0;
+            $this->resultadosSinGasto['orders'] += $orders ?? 0;
         } else {
             self::acumular($this->sinCuenta, $card, $afNc, $afOrders);
         }
@@ -104,6 +115,7 @@ class ConciliacionImportacion
             'cuentas' => array_values(array_map(fn (array $c) => [...$c, 'costo' => round($c['costo'], 2)], $this->cuentas)),
             'sin_cuenta' => self::cerrarGrupo($this->sinCuenta),
             'dtc_no_paid' => self::cerrarGrupo($this->dtcNoPaid),
+            'resultados_sin_gasto' => self::cerrarGrupo($this->resultadosSinGasto),
             'sin_actividad_descartados' => $sinActividadDescartados,
         ];
     }

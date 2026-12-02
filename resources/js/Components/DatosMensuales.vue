@@ -375,7 +375,8 @@ async function abrirEliminar() {
                             :class="{ mono: col.mono, num: col.tipo, 'datos-campania': col.campo === 'campania' }"
                         >
                             {{ textoCelda(fila, col) }}
-                            <span v-if="col.campo === 'nombreComun' && agrupar === 'anuncio' && !fila.conCosto" class="datos-sin-costo">sin costo</span>
+                            <span v-if="col.campo === 'nombreComun' && agrupar === 'anuncio' && fila.sinGasto" class="datos-sin-costo" title="Sin costo, impresiones ni installs en el periodo, pero con NC u órdenes atribuidas en AppsFlyer">resultados sin gasto</span>
+                            <span v-else-if="col.campo === 'nombreComun' && agrupar === 'anuncio' && !fila.conCosto" class="datos-sin-costo">sin costo</span>
                         </td>
                         <td v-for="col in COLUMNAS_NUMERICAS" :key="col.campo" class="num mono">{{ formato(fila[col.campo], col.tipo) }}</td>
                     </tr>
