@@ -223,6 +223,10 @@ class DatosMensualesController extends Controller
                 'tipoCuenta' => $f->tipo_cuenta,
                 'cuenta' => $f->cuenta,
                 'conCosto' => (bool) $f->tiene_meta,
+                // Resultados sin gasto (2026-12-02): sin costo, impresiones,
+                // clics ni installs, pero con NC u órdenes de la venta real.
+                'sinGasto' => (float) $f->cost <= 0 && (int) $f->impressions <= 0 && (int) $f->clicks <= 0 && (int) $f->installs <= 0
+                    && ((int) $f->nc > 0 || (int) $f->orders > 0),
                 ...self::conEficiencias((array) $f),
             ])->sortByDesc('cost')->values();
         }

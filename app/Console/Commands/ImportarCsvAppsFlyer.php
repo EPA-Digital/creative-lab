@@ -79,7 +79,7 @@ class ImportarCsvAppsFlyer extends Command
             $this->line("{$resumen['excluidos']} ad(s) excluido(s) (sin bloque FB-/TKT- reconocible).");
         }
         if ($resumen['sinActividadDescartados'] > 0) {
-            $this->line("{$resumen['sinActividadDescartados']} ad(s) descartado(s) por no tener actividad real (cost/impressions/clicks/installs = 0).");
+            $this->line("{$resumen['sinActividadDescartados']} ad(s) descartado(s) por no tener actividad real (cost/impressions/clicks/installs = 0, sin NC ni órdenes).");
         }
 
         $this->info("Listo: {$resumen['creativosTocados']} creativo(s) creados/actualizados, {$resumen['resultadosTocados']} resultado(s) del mes guardados, {$resumen['tieneMetaTrue']} con match real de costo (tiene_meta=true).");
