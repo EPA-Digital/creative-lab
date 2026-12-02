@@ -111,9 +111,9 @@ class ImportadorDatosDiario
             $creativo = Creativo::updateOrCreate(
                 ['ad_id' => $adId, 'pais_id' => $pais->id],
                 [
-                    'nombre_comun' => $arte,
-                    'nombre_completo' => $nombreCompleto,
-                    'nombre_campania' => $primerDia['campaign'] !== '' ? $primerDia['campaign'] : null,
+                    'nombre_comun' => Creativo::recortar($arte, 255),
+                    'nombre_completo' => Creativo::recortar($nombreCompleto, 500),
+                    'nombre_campania' => $primerDia['campaign'] !== '' ? Creativo::recortar($primerDia['campaign'], 255) : null,
                     'imagen_url' => $imagenUrl,
                     'plataforma' => $r['plataforma'],
                     'funnel' => $funnel,
@@ -123,7 +123,7 @@ class ImportadorDatosDiario
                     'funnel_propio' => $r['funnelPropio'] ?? null,
                     'tipo_campania' => $r['tipoCampania'] ?? null,
                     'tipo_campania_nombre' => $r['tipoCampaniaNombre'] ?? null,
-                    'nombre_conjunto' => ($primerDia['conjunto'] ?? null) ?: null,
+                    'nombre_conjunto' => Creativo::recortar(($primerDia['conjunto'] ?? null) ?: null, 255),
                 ]
             );
             $creativosTocados++;
