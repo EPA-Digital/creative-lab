@@ -11,6 +11,8 @@ import DatosMensuales from '@/Components/DatosMensuales.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import InfoTip from '@/Components/InfoTip.vue';
 import ProgresoImportacion from '@/Components/ProgresoImportacion.vue';
+import AvisoErrorCarga from '@/Components/AvisoErrorCarga.vue';
+import { explicarError, horaCorta } from '@/errorCarga';
 import { confirmar, mostrarAlerta } from '@/avisos';
 import { etiquetaMes, seguirTareaMedios } from '@/seguimientoMedios';
 import { formatMoneyExacto, formatNumeroExacto, etiquetaFunnel } from '@/motor';
@@ -30,7 +32,28 @@ const props = defineProps({
     // Eliminar la data de un mes -- solo superadmin (Gate
     // 'eliminar-mes-importado'); solo UX, el backend lo exige igual.
     puedeEliminarMes: { type: Boolean, default: false },
+    // Pausa pedida por Meta/TikTok/AppsFlyer ({plataforma, nombre, hasta}).
+    pausaApis: { type: Object, default: null },
 });
+
+// --- Errores y pausas (2026-12-02) -----------------------------------
+// Si una plataforma pidió una pausa (límite de llamadas), los botones de
+// carga se bloquean hasta esa hora: reintentar antes solo alarga la pausa.
+const pausa = ref(props.pausaApis ? { nombre: props.pausaApis.nombre, hasta: props.pausaApis.hasta } : null);
+const ahora = ref(Date.now());
+const relojPausa = setInterval(() => (ahora.value = Date.now()), 15000);
+onUnmounted(() => clearInterval(relojPausa));
+const enPausa = computed(() => !!pausa.value && Date.parse(pausa.value.hasta) > ahora.value);
+const reintentando = ref(false);
+
+function registrarError(error) {
+    if (error.pausaHasta) {
+        const nombre = { meta: 'Meta', tiktok: 'TikTok', appsflyer: 'AppsFlyer' }[error.plataforma] ?? 'La plataforma';
+        pausa.value = { nombre, hasta: error.pausaHasta };
+        ahora.value = Date.now();
+    }
+    return error;
+}
 
 // Los totales reales son conteos -- un decimal casi siempre es un separador
 // de miles mal escrito ("1.039" en vez de 1039), que reparte casi nada y
@@ -78,7 +101,7 @@ function actualizarMes(mes) {
     tab.value = 'api';
     apiMes.value = mes;
     apiResumen.value = null;
-    apiImportError.value = '';
+    apiImportError.value = null;
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -89,7 +112,7 @@ const apiOrdersTotalRealMeta = ref('');
 const apiNcTotalRealTiktok = ref('');
 const apiOrdersTotalRealTiktok = ref('');
 const apiImportando = ref(false);
-const apiImportError = ref('');
+const apiImportError = ref(null);
 const apiResumen = ref(null);
 
 function mesAnteriorPorDefecto() {
@@ -159,7 +182,7 @@ async function importarApi() {
     });
     if (!ok) return;
     apiImportando.value = true;
-    apiImportError.value = '';
+    apiImportError.value = null;
     apiResumen.value = null;
 
     try {
@@ -173,18 +196,9 @@ async function importarApi() {
             nc_total_real_tiktok: apiNcTotalRealTiktok.value === '' ? null : apiNcTotalRealTiktok.value,
             orders_total_real_tiktok: apiOrdersTotalRealTiktok.value === '' ? null : apiOrdersTotalRealTiktok.value,
         });
-        seguirImportacion(data.importacionId, {
-            alTerminar: (resultado) => {
-                apiResumen.value = resultado;
-                apiImportando.value = false;
-            },
-            alFallar: (mensaje) => {
-                apiImportError.value = mensaje;
-                apiImportando.value = false;
-            },
-        }, apiMes.value);
+        seguirImportacion(data.importacionId, callbacksApi(), apiMes.value);
     } catch (err) {
-        apiImportError.value = err.response?.data?.error || err.response?.data?.message || 'No se pudo importar.';
+        apiImportError.value = registrarError(explicarError(err));
         apiImportando.value = false;
     }
 }
@@ -214,7 +228,7 @@ const importando = ref(false);
 const procesando = ref(false);
 const importacionId = ref(null);
 let pollHandle = null;
-const importError = ref('');
+const importError = ref(null);
 const resumen = ref(null);
 
 const TAMANIO_MAXIMO_CSV = 30 * 1024 * 1024;
@@ -228,7 +242,7 @@ async function onArchivoSeleccionado(e) {
     preview.value = null;
     previewError.value = '';
     resumen.value = null;
-    importError.value = '';
+    importError.value = null;
     desde.value = '';
     hasta.value = '';
 
@@ -299,7 +313,7 @@ async function importar() {
     });
     if (!ok) return;
     importando.value = true;
-    importError.value = '';
+    importError.value = null;
     resumen.value = null;
 
     try {
@@ -316,21 +330,70 @@ async function importar() {
         procesando.value = true;
         token.value = null; // el archivo temporal ya se borró en el server
         if (archivoInput.value) archivoInput.value.value = '';
-        seguirImportacion(data.importacionId, {
-            alTerminar: (resultado) => {
-                resumen.value = resultado;
-                importando.value = false;
-                procesando.value = false;
-            },
-            alFallar: (mensaje) => {
-                importError.value = mensaje;
-                importando.value = false;
-                procesando.value = false;
-            },
-        }, desde.value.slice(0, 7));
+        seguirImportacion(data.importacionId, callbacksCsv(), desde.value.slice(0, 7));
     } catch (err) {
-        importError.value = err.response?.data?.error || err.response?.data?.message || 'No se pudo importar.';
+        importError.value = registrarError(explicarError(err));
         importando.value = false;
+    }
+}
+
+function callbacksApi() {
+    return {
+        alTerminar: (resultado) => {
+            apiResumen.value = resultado;
+            apiImportando.value = false;
+        },
+        alFallar: (error) => {
+            apiImportError.value = error;
+            apiImportando.value = false;
+        },
+    };
+}
+
+function callbacksCsv() {
+    return {
+        alTerminar: (resultado) => {
+            resumen.value = resultado;
+            importando.value = false;
+            procesando.value = false;
+        },
+        alFallar: (error) => {
+            importError.value = error;
+            importando.value = false;
+            procesando.value = false;
+        },
+    };
+}
+
+// "Reintentar con el mismo archivo": el servidor vuelve a correr la carga
+// fallida con el mismo archivo, rango y totales -- nada que volver a subir.
+async function reintentarCarga(tipo) {
+    const error = tipo === 'api' ? apiImportError.value : importError.value;
+    if (!error?.importacionId || reintentando.value) return;
+    reintentando.value = true;
+    try {
+        const { data } = await axios.post(`${urlPais(props.pais)}/importar/${error.importacionId}/reintentar`);
+        const mes = error.mes;
+        if (tipo === 'api') {
+            apiImportError.value = null;
+            apiResumen.value = null;
+            apiImportando.value = true;
+            seguirImportacion(data.importacionId, callbacksApi(), mes);
+        } else {
+            importError.value = null;
+            resumen.value = null;
+            importando.value = true;
+            procesando.value = true;
+            seguirImportacion(data.importacionId, callbacksCsv(), mes);
+        }
+    } catch (err) {
+        const nuevo = registrarError(explicarError(err));
+        // Durante una pausa el botón sigue sirviendo después; en otro error, no.
+        const conservar = err.response?.status === 429 ? { importacionId: error.importacionId, mes: error.mes, puedeReintentar: true } : {};
+        if (tipo === 'api') apiImportError.value = { ...nuevo, ...conservar };
+        else importError.value = { ...nuevo, ...conservar };
+    } finally {
+        reintentando.value = false;
     }
 }
 
@@ -373,10 +436,10 @@ function seguirImportacion(id, { alTerminar, alFallar }, mesDeImportacion) {
     importacionId.value = id;
     progreso.value = { activo: true, visible: true, porcentaje: 0, etapa: null, inicio: Date.now(), terminado: false };
 
-    const fallar = (mensaje) => {
+    const fallar = (error) => {
         detenerPollEstadoImportacion();
         cerrarProgreso();
-        alFallar(mensaje);
+        alFallar({ ...error, importacionId: id, mes: mesDeImportacion });
     };
 
     pollHandle = setInterval(async () => {
@@ -401,8 +464,12 @@ function seguirImportacion(id, { alTerminar, alFallar }, mesDeImportacion) {
             // estadoImportacion() responde 422 cuando la importación falló --
             // ese mensaje es el que importa mostrar, no uno genérico.
             fallar(err.response?.data?.estado === 'error'
-                ? err.response.data.error || 'No se pudo importar.'
-                : 'No se pudo consultar el estado de la importación.');
+                ? registrarError(explicarError(err))
+                : {
+                    titulo: 'Perdimos de vista la carga',
+                    mensaje: 'No pudimos consultar cómo va la carga; puede que siga corriendo.',
+                    accion: 'No la vuelvas a lanzar todavía. Recarga la página en unos minutos y revisa "Datos por mes".',
+                });
         }
     }, 2000);
 }
@@ -627,11 +694,12 @@ onMounted(() => cargarResumen());
                         </div>
 
                         <div class="import-actions">
-                            <button type="button" class="btn-primary" :disabled="!apiMes || apiMesBloqueado || apiTotalesInvalidos || apiImportando" @click="importarApi">
+                            <button type="button" class="btn-primary" :disabled="!apiMes || apiMesBloqueado || apiTotalesInvalidos || apiImportando || enPausa" @click="importarApi">
                                 {{ apiImportando ? 'Importando…' : 'Importar' }}
                             </button>
                             <span class="import-status">
-                                <template v-if="apiImportError">{{ apiImportError }}</template>
+                                <template v-if="apiImportError">No se completó la carga.</template>
+                                <template v-else-if="enPausa">{{ pausa.nombre }} pidió una pausa: podrás cargar a las {{ horaCorta(pausa.hasta) }}.</template>
                                 <template v-else-if="progreso.activo && !progreso.visible">
                                     Importando en segundo plano ({{ progreso.porcentaje }}%{{ progreso.etapa ? ` · ${progreso.etapa}` : '' }}).
                                     <button type="button" class="link-progreso" @click="progreso.visible = true">Ver progreso</button>
@@ -640,6 +708,15 @@ onMounted(() => cargarResumen());
                                 <template v-else>Importación completa.</template>
                             </span>
                         </div>
+                        <AvisoErrorCarga
+                            v-if="apiImportError"
+                            :error="apiImportError"
+                            :ahora="ahora"
+                            :pausa-hasta="enPausa ? pausa.hasta : null"
+                            :reintentando="reintentando"
+                            @reintentar="reintentarCarga('api')"
+                            @cerrar="apiImportError = null"
+                        />
 
                         <div v-if="apiResumen" class="summary-pills">
                             <span class="pill"><span class="dot" style="background: var(--mint)" /> {{ apiResumen.creativosTocados }} creativo(s)</span>
@@ -749,13 +826,14 @@ onMounted(() => cargarResumen());
                         <button
                             type="button"
                             class="btn-primary"
-                            :disabled="!token || !!rangoError || csvTotalesInvalidos || importando"
+                            :disabled="!token || !!rangoError || csvTotalesInvalidos || importando || enPausa"
                             @click="importar"
                         >
                             {{ procesando ? 'Procesando…' : importando ? 'Importando…' : 'Limpiar y cargar' }}
                         </button>
                         <span class="import-status">
-                            <template v-if="importError">{{ importError }}</template>
+                            <template v-if="importError">No se completó la carga.</template>
+                            <template v-else-if="enPausa">{{ pausa.nombre }} pidió una pausa: podrás cargar a las {{ horaCorta(pausa.hasta) }}. Tu archivo sigue listo.</template>
                             <template v-else-if="progreso.activo && !progreso.visible">
                                 Importando en segundo plano ({{ progreso.porcentaje }}%{{ progreso.etapa ? ` · ${progreso.etapa}` : '' }}).
                                 <button type="button" class="link-progreso" @click="progreso.visible = true">Ver progreso</button>
@@ -766,6 +844,15 @@ onMounted(() => cargarResumen());
                             <template v-else>Importación completa.</template>
                         </span>
                     </div>
+                    <AvisoErrorCarga
+                        v-if="importError"
+                        :error="importError"
+                        :ahora="ahora"
+                        :pausa-hasta="enPausa ? pausa.hasta : null"
+                        :reintentando="reintentando"
+                        @reintentar="reintentarCarga('csv')"
+                        @cerrar="importError = null"
+                    />
 
                     <div v-if="resumen" class="summary-pills">
                         <span class="pill"><span class="dot" style="background: var(--mint)" /> {{ resumen.creativosTocados }} creativo(s)</span>

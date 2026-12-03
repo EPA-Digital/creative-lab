@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Importacion;
 use App\Services\Ingesta\ImportadorDatos;
+use App\Support\ErrorImportacion;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
@@ -72,13 +73,21 @@ class ProcesarImportacionCsv implements ShouldQueue
             // (y vuelve a fallar), dejando la fila en 'procesando' para
             // siempre y al panel haciendo polling sin fin (caso real local
             // 2026-10-05, columna faltante).
+            $explicacion = ErrorImportacion::explicar($e->getMessage());
+            ErrorImportacion::registrarPausa($explicacion);
+            $reintentable = $explicacion['reintentable'];
             Importacion::whereKey($this->importacionId)->update([
                 'estado' => 'error',
                 'error_mensaje' => $e->getMessage(),
             ]);
         } finally {
             @unlink($rutaTmp);
-            Importacion::whereKey($this->importacionId)->update(['csv_contenido' => null]);
+            // Si conviene reintentar (pausa de Meta, sin conexión...), el CSV
+            // se queda para el botón "Reintentar" -- así nadie tiene que
+            // volver a subir el archivo. Se borra al reintentar.
+            if (! ($reintentable ?? false)) {
+                Importacion::whereKey($this->importacionId)->update(['csv_contenido' => null]);
+            }
         }
     }
 }

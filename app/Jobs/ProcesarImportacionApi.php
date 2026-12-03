@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Importacion;
 use App\Services\Ingesta\ImportadorDatos;
+use App\Support\ErrorImportacion;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
@@ -55,6 +56,7 @@ class ProcesarImportacionApi implements ShouldQueue
             );
         } catch (Throwable $e) {
             // Query directa por id -- ver el mismo bloque en ProcesarImportacionCsv.
+            ErrorImportacion::registrarPausa(ErrorImportacion::explicar($e->getMessage()));
             Importacion::whereKey($this->importacionId)->update([
                 'estado' => 'error',
                 'error_mensaje' => $e->getMessage(),

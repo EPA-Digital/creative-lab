@@ -11,6 +11,7 @@ use App\Models\Pais;
 use App\Models\TareaMedios;
 use App\Services\Ingesta\ImportadorDatos;
 use App\Support\CuentaActual;
+use App\Support\ErrorImportacion;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -66,6 +67,9 @@ class ImportarDatosController extends Controller
             // es rechazarMesHistorico() en importar()/importarApi().
             'mesMinimoImportable' => $request->user()->can('importar-mes-historico') ? null : self::mesMinimoImportable(),
             'puedeEliminarMes' => $request->user()->can('eliminar-mes-importado'),
+            // Pausa pedida por Meta/TikTok/AppsFlyer (límite de llamadas):
+            // el panel bloquea los botones hasta esa hora aunque recarguen.
+            'pausaApis' => ErrorImportacion::pausaActiva(),
         ]);
     }
 
@@ -159,8 +163,14 @@ class ImportarDatosController extends Controller
             return $rechazo;
         }
 
+        // Antes de tocar el archivo: si hay pausa, el archivo sigue listo
+        // para cuando termine.
+        if ($pausa = ErrorImportacion::pausaActiva()) {
+            return response()->json(ErrorImportacion::respuestaPausa($pausa), 429);
+        }
+
         $rutaRelativa = "imports/{$data['token']}.csv";
-        abort_unless(Storage::exists($rutaRelativa), 404, 'El archivo ya no está disponible -- volvé a subirlo.');
+        abort_unless(Storage::exists($rutaRelativa), 404, 'El archivo ya no está disponible. Vuelve a seleccionarlo.');
 
         $contenidoCsv = Storage::get($rutaRelativa);
         Storage::delete($rutaRelativa);
@@ -222,7 +232,15 @@ class ImportarDatosController extends Controller
         }
 
         if ($importacion->estado === 'error') {
-            return response()->json(['estado' => 'error', 'error' => $importacion->error_mensaje], 422);
+            $explicacion = ErrorImportacion::explicar($importacion->error_mensaje);
+
+            return response()->json([
+                'estado' => 'error',
+                'error' => $explicacion['mensaje'],
+                'explicacion' => $explicacion,
+                'pausaHasta' => ErrorImportacion::pausaActiva()['hasta'] ?? null,
+                'puedeReintentar' => $this->sePuedeReintentar($importacion, $explicacion),
+            ], 422);
         }
 
         if ($importacion->estado === 'procesando') {
@@ -275,6 +293,10 @@ class ImportarDatosController extends Controller
             return $rechazo;
         }
 
+        if ($pausa = ErrorImportacion::pausaActiva()) {
+            return response()->json(ErrorImportacion::respuestaPausa($pausa), 429);
+        }
+
         // Errores que se saben ANTES de encolar -- no tiene sentido esperar
         // al worker para descubrirlos.
         if (substr($data['desde'], 0, 7) !== substr($data['hasta'], 0, 7) || $data['desde'] > $data['hasta']) {
@@ -316,6 +338,54 @@ class ImportarDatosController extends Controller
         );
 
         return response()->json(['importacionId' => $importacion->id, 'estado' => 'procesando'], 202);
+    }
+
+    /**
+     * "Reintentar" (2026-12-02): vuelve a correr una carga que falló por algo
+     * pasajero (pausa de Meta, sin conexión...) con el mismo archivo, rango y
+     * totales, sin que nadie tenga que volver a subir ni teclear nada.
+     */
+    public function reintentar(Request $request, string $pais, int $id): JsonResponse
+    {
+        $config = config("paises.{$pais}");
+        abort_unless($config, 404, "País \"{$pais}\" no existe en config/paises.php.");
+        $paisModelo = Pais::where('codigo', $config['codigo'])->firstOrFail();
+        $fallida = Importacion::where('pais_id', $paisModelo->id)->findOrFail($id);
+
+        if ($pausa = ErrorImportacion::pausaActiva()) {
+            return response()->json(ErrorImportacion::respuestaPausa($pausa), 429);
+        }
+        if (! $this->sePuedeReintentar($fallida, ErrorImportacion::explicar($fallida->error_mensaje))) {
+            return response()->json(['error' => 'Esta carga ya no se puede reintentar. Vuelve a seleccionar el archivo y cárgalo de nuevo.'], 422);
+        }
+        if ($rechazo = $this->rechazarMesHistorico($request, $fallida->desde->toDateString())) {
+            return $rechazo;
+        }
+
+        $nueva = Importacion::create([
+            ...$fallida->only(['pais_id', 'origen', 'nombre_archivo', 'nc_total_real_meta', 'orders_total_real_meta', 'nc_total_real_tiktok', 'orders_total_real_tiktok', 'csv_contenido']),
+            'desde' => $fallida->desde->toDateString(),
+            'hasta' => $fallida->hasta->toDateString(),
+            'estado' => 'procesando',
+        ]);
+        $fallida->update(['csv_contenido' => null]);
+
+        $totales = array_map(
+            fn ($v) => $v === null ? null : (int) $v,
+            [$nueva->nc_total_real_meta, $nueva->orders_total_real_meta, $nueva->nc_total_real_tiktok, $nueva->orders_total_real_tiktok],
+        );
+        $nueva->origen === 'csv'
+            ? ProcesarImportacionCsv::dispatch($nueva->id, $pais, $nueva->desde->toDateString(), $nueva->hasta->toDateString(), ...$totales, nombreArchivo: $nueva->nombre_archivo)
+            : ProcesarImportacionApi::dispatch($nueva->id, $pais, $nueva->desde->toDateString(), $nueva->hasta->toDateString(), ...$totales);
+
+        return response()->json(['importacionId' => $nueva->id, 'estado' => 'procesando'], 202);
+    }
+
+    private function sePuedeReintentar(Importacion $importacion, array $explicacion): bool
+    {
+        return $importacion->estado === 'error'
+            && $explicacion['reintentable']
+            && ($importacion->origen !== 'csv' || $importacion->csv_contenido !== null);
     }
 
     /**
