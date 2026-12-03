@@ -138,6 +138,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/importar/previsualizar', [ImportarDatosController::class, 'previsualizar'])->name('importar-datos.previsualizar');
             Route::post('/importar', [ImportarDatosController::class, 'importar'])->name('importar-datos.importar');
             Route::get('/importar/estado/{id}', [ImportarDatosController::class, 'estadoImportacion'])->name('importar-datos.estado');
+            Route::post('/importar/{id}/reintentar', [ImportarDatosController::class, 'reintentar'])->whereNumber('id')->name('importar-datos.reintentar');
             Route::post('/importar/api', [ImportarDatosController::class, 'importarApi'])->name('importar-datos.importar-api');
             Route::get('/importar/resumen', [ImportarDatosController::class, 'resumenPorArte'])->name('importar-datos.resumen');
 

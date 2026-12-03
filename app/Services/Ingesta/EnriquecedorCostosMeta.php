@@ -385,6 +385,52 @@ class EnriquecedorCostosMeta
      * @param  list<string>  $adIds
      * @return list<string> subconjunto de $adIds SIN actividad en la ventana
      */
+    /**
+     * De estos ads (sin gasto en el rango), cuáles reporta Meta en el rango:
+     * Meta devuelve fila para un ad sin gasto cuando tuvo conversiones en
+     * esas fechas -- lo mismo que lista Supermetrics (2026-12-03). Pedir
+     * `actions` es lo que hace aparecer esas filas.
+     *
+     * Si una tanda falla (rate limit...), sus ads se dan por reportados:
+     * mejor repartir de más que perder venta real en silencio.
+     *
+     * @param  list<string>  $adIds
+     * @return list<string>
+     */
+    public function reportadosEnRango(string $adAccountId, array $adIds, string $desde, string $hasta): array
+    {
+        $vistos = [];
+        foreach (array_chunk($adIds, 50) as $chunk) {
+            try {
+                $after = null;
+                do {
+                    $params = [
+                        'level' => 'ad',
+                        'fields' => 'ad_id,spend,actions',
+                        'time_range' => json_encode(['since' => $desde, 'until' => $hasta]),
+                        'filtering' => json_encode([['field' => 'ad.id', 'operator' => 'IN', 'value' => $chunk]]),
+                        'limit' => '100',
+                    ];
+                    if ($after) {
+                        $params['after'] = $after;
+                    }
+                    $data = $this->meta->get("act_{$adAccountId}/insights", $params);
+                    foreach ($data['data'] ?? [] as $row) {
+                        $vistos[(string) $row['ad_id']] = true;
+                    }
+                    $after = ! empty($data['paging']['next']) ? ($data['paging']['cursors']['after'] ?? null) : null;
+                } while ($after);
+            } catch (Throwable $e) {
+                Log::warning('No se pudo revisar en Meta una tanda de '.count($chunk)." ad(s) sin gasto -- se dan por reportados: {$e->getMessage()}");
+                foreach ($chunk as $id) {
+                    $vistos[(string) $id] = true;
+                }
+            }
+        }
+
+        return array_keys($vistos);
+    }
+
     public function detectarSinActividadReciente(string $adAccountId, array $adIds, string $hasta, int $meses = 4): array
     {
         if ($adIds === []) {

@@ -295,7 +295,15 @@ class ImportadorDatos
                 // "sin ninguna actividad en los últimos 4 meses" (ver
                 // EnriquecedorCostosMeta::detectarSinActividadReciente).
                 $detectarPorCuenta = fn (string $cuentaId, array $adIds) => $enriquecedor->detectarSinActividadReciente($cuentaId, $adIds, $hasta);
+                // Resultados sin gasto: solo los que Meta reporta en el rango
+                // (igual que Supermetrics en el sheet) -- ver procesarPlataforma.
+                $reportadosEnRango = fn (array $adIds) => self::reportadosEnAlgunaCuenta(
+                    $cuentas,
+                    fn (string $cuentaId, array $ids) => $enriquecedor->reportadosEnRango($cuentaId, $ids, $desde, $hasta),
+                    $adIds,
+                );
             } else {
+                $reportadosEnRango = null;
                 $enriquecedor = new EnriquecedorCostosTiktok(TiktokApiClient::fromConfig(), new ImagenCacheService);
                 // TikTok SÍ confirma "eliminado" -- /ad/get/ filtrado por un
                 // ad_id borrado devuelve list:[] (ver
@@ -336,6 +344,7 @@ class ImportadorDatos
                 fn (array $adIds) => self::confirmadosEnTodasLasCuentas($cuentas, $detectarPorCuenta, $adIds),
                 $cuentas,
                 fn (float $fraccion, string $etapa) => self::avisar($progreso, $inicio + $tramo * (0.4 + 0.6 * $fraccion), $etapa),
+                $reportadosEnRango,
             );
             $totalCreativos += $r['creativosTocados'];
             $totalResultados += $r['resultadosTocados'];
@@ -557,6 +566,29 @@ class ImportadorDatos
     }
 
     /**
+     * Unión de los ads que reporta alguna de las cuentas.
+     *
+     * @param  Collection<int, CuentaPublicitaria>  $cuentas
+     * @param  list<string>  $adIds
+     * @return list<string>
+     */
+    private static function reportadosEnAlgunaCuenta(Collection $cuentas, callable $reportados, array $adIds): array
+    {
+        $vistos = [];
+        foreach ($cuentas as $cuenta) {
+            $faltan = array_values(array_diff($adIds, array_keys($vistos)));
+            if ($faltan === []) {
+                break;
+            }
+            foreach ($reportados($cuenta->id_externo, $faltan) as $id) {
+                $vistos[$id] = true;
+            }
+        }
+
+        return array_keys($vistos);
+    }
+
+    /**
      * @param  Collection<int, CuentaPublicitaria>  $cuentas
      * @return array{creativosTocados: int, resultadosTocados: int, tieneMetaTrue: int, ncPreservados: int, ncRecalculados: int, ordersPreservados: int, ordersRecalculados: int, sinActividadDescartados: int, conciliacion: array<string, mixed>}
      */
@@ -577,6 +609,9 @@ class ImportadorDatos
         // fn (float $fraccion 0..1, string $etapa) -- avance dentro de esta
         // plataforma (ver ejecutarPipeline).
         ?Closure $avance = null,
+        // fn (list<string> $adIds): list<string> -- de los "resultados sin
+        // gasto", cuáles reporta la plataforma en el rango. null = todos.
+        ?Closure $reportadosEnRango = null,
     ): array {
         $etiqueta = $plataforma === 'meta' ? 'Meta' : 'TikTok';
         $acotados = CruceCostosAppsFlyer::acotarARango($clasificados, $desde, $hasta, $columnaNC, $columnaOrders);
@@ -593,6 +628,26 @@ class ImportadorDatos
         // exacto con el total tecleado (salvo redondeo por ad, +-1).
         // Desde 2026-12-02 solo se descarta lo que tampoco trae NC ni
         // órdenes; los "resultados sin gasto" se quedan y se guardan.
+        //
+        // Pero solo los que la plataforma reporta en el rango (2026-12-03,
+        // pedido explícito: cuadrar el CAC general con el sheet). Meta
+        // reporta un ad sin gasto cuando tuvo conversiones ese mes -- es lo
+        // que lista Supermetrics. AppsFlyer además atribuye NC a ads viejos
+        // (de meses anteriores) que Meta ya no reporta; esos diluían el
+        // reparto (México nov: 322 ads, 61 NC de AppsFlyer, CAC general +1%).
+        $reportados = null;
+        if ($reportadosEnRango) {
+            $candidatos = [];
+            foreach ($cardsCrudas as $card) {
+                if (self::esResultadoSinGasto($card)) {
+                    $candidatos[] = (string) $card['adId'];
+                }
+            }
+            if ($candidatos !== []) {
+                $avance && $avance(0.0, 'Revisando '.number_format(count($candidatos))." anuncios de {$etiqueta} sin gasto");
+                $reportados = array_flip($reportadosEnRango($candidatos));
+            }
+        }
         $sinActividadDescartados = 0;
         $cards = [];
         foreach ($cardsCrudas as $card) {
@@ -602,6 +657,11 @@ class ImportadorDatos
                 continue;
             }
             if (self::esResultadoSinGasto($card)) {
+                if ($reportados !== null && ! isset($reportados[(string) $card['adId']])) {
+                    $sinActividadDescartados++;
+
+                    continue;
+                }
                 $card['resultadoSinGasto'] = true;
             }
             $cards[] = $card;
