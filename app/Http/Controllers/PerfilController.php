@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Auditoria;
+use App\Services\DispositivosConfiables;
 use App\Support\DiscoMedios;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -107,5 +108,20 @@ class PerfilController extends Controller
         if ($usuario->foto_path) {
             Storage::disk(DiscoMedios::nombre())->delete($usuario->foto_path);
         }
+    }
+
+    /** Navegadores de confianza (no piden el código de 2FA por 30 días). */
+    public function dispositivos(Request $request, DispositivosConfiables $dispositivos): JsonResponse
+    {
+        return response()->json(['dispositivos' => $dispositivos->listar($request->user(), $request)]);
+    }
+
+    /** Quita uno (con {id}) o todos los navegadores de confianza. */
+    public function quitarDispositivos(Request $request, DispositivosConfiables $dispositivos, ?int $id = null): JsonResponse
+    {
+        $quitados = $dispositivos->quitar($request->user(), $id);
+        Auditoria::registrar('2fa.navegadores_quitados', $request->user(), detalle: ['cantidad' => $quitados]);
+
+        return response()->json(['ok' => true, 'quitados' => $quitados]);
     }
 }
