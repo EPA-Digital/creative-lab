@@ -1,11 +1,14 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
-import { Link, usePage } from '@inertiajs/vue3';
-import { urlPais } from '@/rutas';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import ChatAsistente from '@/Components/Asistente/ChatAsistente.vue';
+import HistorialConversaciones from '@/Components/Asistente/HistorialConversaciones.vue';
+import Monstruo from '@/Components/Asistente/Monstruo.vue';
+import { usarMomento } from '@/Components/Asistente/monstruos';
 
-// Botón flotante + panel lateral del Asistente (2026-12-04), en todas las
-// pestañas de un país. Sabe en qué pestaña y mes está la persona. La
+// Asistente flotante (2026-12-04) en todas las pestañas de un país. El botón
+// es un monstruito que cambia según la hora del día (diseño del equipo); el
+// panel se abre al lado o en pantalla completa con el historial. La
 // conversación abierta se recuerda mientras dure la pestaña del navegador.
 const props = defineProps({
     pais: { type: String, required: true },
@@ -13,105 +16,276 @@ const props = defineProps({
 });
 
 const CLAVE = 'tada-asistente-conversacion';
-const leer = () => {
+const CLAVE_MOMENTO = 'tada-asistente-momento';
+const leer = (clave) => {
     try {
-        return Number(sessionStorage.getItem(CLAVE)) || null;
+        return sessionStorage.getItem(clave);
     } catch {
         return null;
     }
 };
-
-const abierto = ref(false);
-const conversacionId = ref(leer());
-const chat = ref(null);
-const mes = computed(() => usePage().props.mes ?? null);
-
-watch(conversacionId, (id) => {
+const guardar = (clave, valor) => {
     try {
-        id ? sessionStorage.setItem(CLAVE, String(id)) : sessionStorage.removeItem(CLAVE);
+        valor ? sessionStorage.setItem(clave, valor) : sessionStorage.removeItem(clave);
     } catch { /* sessionStorage no disponible */ }
-});
+};
 
-async function abrir() {
-    abierto.value = true;
+const modo = ref('cerrado'); // cerrado | lateral | completa
+const conversacionId = ref(Number(leer(CLAVE)) || null);
+const chat = ref(null);
+const historial = ref(null);
+const mes = computed(() => usePage().props.mes ?? null);
+const esEpa = computed(() => usePage().props.auth?.user?.rol !== 'cliente');
+
+watch(conversacionId, (id) => guardar(CLAVE, id ? String(id) : null));
+
+// ---- el monstruo del momento y su globito
+const momento = usarMomento();
+const globo = ref(false);
+const cambiando = ref(''); // '' | 'sale' | 'entra'
+let timerGlobo = null;
+const textoGlobo = computed(() => (esEpa.value ? momento.value.mensaje : momento.value.cliente));
+
+function mostrarGlobo(segundos = 5) {
+    globo.value = true;
+    clearTimeout(timerGlobo);
+    if (segundos) timerGlobo = setTimeout(() => (globo.value = false), segundos * 1000);
+}
+
+// El globito sale solo cuando cambia el momento, no en cada pestaña que se abre.
+function avisarSiCambio() {
+    if (leer(CLAVE_MOMENTO) === momento.value.id) return;
+    guardar(CLAVE_MOMENTO, momento.value.id);
+    if (modo.value === 'cerrado') mostrarGlobo();
+}
+onMounted(avisarSiCambio);
+watch(() => momento.value.id, () => {
+    cambiando.value = 'sale';
+    setTimeout(() => {
+        cambiando.value = 'entra';
+        setTimeout(() => (cambiando.value = ''), 700);
+    }, 350);
+    avisarSiCambio();
+});
+onBeforeUnmount(() => clearTimeout(timerGlobo));
+
+// ---- abrir / cerrar
+async function abrir(nuevo = 'lateral') {
+    modo.value = nuevo;
+    globo.value = false;
     await nextTick();
     chat.value?.enfocar();
 }
+const cerrar = () => (modo.value = 'cerrado');
 
 function alTeclear(e) {
-    if (e.key === 'Escape') abierto.value = false;
+    if (e.key === 'Escape' && modo.value !== 'cerrado') cerrar();
 }
+onMounted(() => window.addEventListener('keydown', alTeclear));
+onBeforeUnmount(() => window.removeEventListener('keydown', alTeclear));
 </script>
 
 <template>
-    <button v-if="!abierto" type="button" class="asistente-fab" title="Asistente" aria-label="Abrir el asistente" @click="abrir">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
-            <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
-        </svg>
-        <span>Asistente</span>
-    </button>
+    <!-- Del tamaño real de la ventana: el body tiene zoom (ver app.css). -->
+    <div class="asistente-raiz">
+    <template v-if="modo === 'cerrado'">
+        <button
+            type="button"
+            class="lanzador"
+            :aria-label="`Abrir el asistente · ${momento.etiqueta}`"
+            @click="abrir()"
+            @mouseenter="mostrarGlobo(0)"
+            @mouseleave="globo = false"
+            @focus="mostrarGlobo(0)"
+            @blur="globo = false"
+        >
+            <span class="lanzador-cuerpo" :class="cambiando">
+                <Monstruo :nombre="momento.monstruo" :accesorio="momento.accesorio" :tam="74" animacion="flota" />
+            </span>
+            <span class="lanzador-sombra" />
+        </button>
+        <div class="globo" :class="{ visible: globo }" role="status">
+            <b class="mono">{{ momento.etiqueta }}</b>{{ textoGlobo }}
+        </div>
+    </template>
 
-    <aside v-else class="asistente-panel" role="dialog" aria-label="Asistente" @keydown="alTeclear">
-        <header class="asistente-cabeza">
-            <div>
-                <p class="eyebrow mono">IA</p>
-                <p class="asistente-titulo">Asistente</p>
-            </div>
-            <div class="asistente-acciones">
-                <button type="button" class="icono-btn" title="Nueva conversación" @click="conversacionId = null">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-                </button>
-                <Link :href="urlPais(pais, '/asistente') + (conversacionId ? `?c=${conversacionId}` : '')" class="icono-btn" title="Abrir con historial">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg>
-                </Link>
-                <button type="button" class="icono-btn" title="Cerrar" @click="abierto = false">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
-                </button>
-            </div>
-        </header>
-        <ChatAsistente ref="chat" v-model:conversacion-id="conversacionId" :pais="pais" :vista="vista" :mes="mes" compacto />
-    </aside>
+    <div v-else class="capa" :class="modo">
+        <HistorialConversaciones v-if="modo === 'completa'" ref="historial" v-model="conversacionId" :pais="pais" class="capa-historial" />
+        <aside class="asistente-panel" role="dialog" aria-label="Asistente">
+            <header class="asistente-cabeza">
+                <div>
+                    <p class="eyebrow mono">IA</p>
+                    <p class="asistente-titulo">Asistente</p>
+                </div>
+                <div class="asistente-acciones">
+                    <button type="button" class="icono-btn" title="Nueva conversación" @click="conversacionId = null">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    </button>
+                    <button
+                        type="button"
+                        class="icono-btn"
+                        :title="modo === 'completa' ? 'Volver al panel' : 'Pantalla completa con historial'"
+                        @click="abrir(modo === 'completa' ? 'lateral' : 'completa')"
+                    >
+                        <svg v-if="modo === 'completa'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /></svg>
+                        <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
+                    </button>
+                    <button type="button" class="icono-btn" title="Cerrar" @click="cerrar">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                    </button>
+                </div>
+            </header>
+            <ChatAsistente
+                ref="chat"
+                v-model:conversacion-id="conversacionId"
+                :pais="pais"
+                :vista="vista"
+                :mes="mes"
+                :compacto="modo === 'lateral'"
+                @actualizada="historial?.refrescar()"
+            />
+        </aside>
+    </div>
+    </div>
 </template>
 
 <style scoped>
-.asistente-fab {
+/* El body tiene zoom: un position:fixed con inset 0 no cubre la ventana.
+   Esta raíz mide la ventana real y todo se posiciona dentro de ella. */
+.asistente-raiz {
     position: fixed;
-    right: 24px;
-    bottom: 24px;
+    left: 0;
+    top: 0;
     z-index: 60;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 11px 16px;
-    border: 1px solid var(--amber);
-    border-radius: 999px;
-    background: var(--amber);
-    color: var(--amber-ink);
-    font: inherit;
-    font-size: 0.85rem;
-    font-weight: 600;
-    box-shadow: var(--shadow);
-    cursor: pointer;
-    transition: transform 0.15s ease;
+    width: calc(100vw / var(--zoom-factor, 1));
+    height: calc(100vh / var(--zoom-factor, 1));
+    pointer-events: none;
 }
-.asistente-fab:hover {
-    transform: translateY(-2px);
+
+/* ---------- botón: el monstruo del momento ---------- */
+.lanzador {
+    position: absolute;
+    pointer-events: auto;
+    right: 28px;
+    bottom: 22px;
+    z-index: 60;
+    width: 78px;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+}
+.lanzador-cuerpo {
+    display: block;
+}
+.lanzador:hover .lanzador-cuerpo :deep(svg) {
+    animation: lanzador-saludo 0.45s ease-in-out infinite alternate;
+    transform-origin: 50% 90%;
+}
+.lanzador-cuerpo.entra {
+    animation: lanzador-entra 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.lanzador-cuerpo.sale {
+    animation: lanzador-sale 0.35s ease-in both;
+}
+.lanzador-sombra {
+    display: block;
+    width: 48px;
+    height: 8px;
+    margin: 2px auto 0;
+    border-radius: 50%;
+    background: var(--amber);
+    opacity: 0.5;
+}
+.lanzador:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 4px;
+    border-radius: 12px;
+}
+.globo {
+    position: absolute;
+    right: 112px;
+    bottom: 66px;
+    z-index: 60;
+    max-width: 240px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px 12px 2px 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.4;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    pointer-events: none;
+}
+.globo b {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--amber);
+}
+.globo.visible {
+    opacity: 1;
+    transform: none;
+}
+@keyframes lanzador-saludo {
+    from { transform: rotate(-9deg); }
+    to { transform: rotate(9deg); }
+}
+@keyframes lanzador-entra {
+    0% { transform: translateY(60px) scale(0.6); opacity: 0; }
+    70% { transform: translateY(-8px) scale(1.05); opacity: 1; }
+    100% { transform: none; }
+}
+@keyframes lanzador-sale {
+    to { transform: translateY(60px) scale(0.6); opacity: 0; }
+}
+
+/* ---------- panel lateral / pantalla completa ---------- */
+.capa {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+}
+.capa.completa {
+    display: grid;
+    grid-template-columns: 216px 1fr;
+    gap: 24px;
+    padding: 24px;
+    background: var(--bg);
+    pointer-events: auto;
+}
+.capa-historial {
+    pointer-events: auto;
 }
 .asistente-panel {
-    position: fixed;
-    top: 12px;
-    right: 12px;
-    bottom: 12px;
-    z-index: 60;
-    width: min(440px, calc(100vw - 24px));
+    pointer-events: auto;
     display: flex;
     flex-direction: column;
+    min-height: 0;
     padding: 16px 16px 12px;
     border: 1px solid var(--border);
     border-radius: 18px;
     background: var(--surface);
     box-shadow: var(--shadow);
+}
+.capa.lateral .asistente-panel {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: min(440px, calc(100vw - 24px));
+}
+.capa.completa .asistente-panel :deep(.chat) {
+    width: 100%;
+    max-width: 820px;
+    margin: 0 auto;
 }
 .asistente-cabeza {
     display: flex;
@@ -154,9 +328,24 @@ function alTeclear(e) {
     color: var(--text);
     border-color: var(--amber);
 }
-.asistente-fab:focus-visible,
 .icono-btn:focus-visible {
     outline: 2px solid var(--amber);
     outline-offset: 2px;
+}
+@media (max-width: 800px) {
+    .capa.completa {
+        grid-template-columns: 1fr;
+    }
+    .capa-historial {
+        display: none;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .lanzador-cuerpo,
+    .lanzador:hover .lanzador-cuerpo :deep(svg),
+    .globo {
+        animation: none !important;
+        transition: none !important;
+    }
 }
 </style>

@@ -3,6 +3,8 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import { cargarConversacion, markdown, preguntar } from '@/asistente';
 import CreativosAsistente from '@/Components/Asistente/CreativosAsistente.vue';
+import Monstruo from '@/Components/Asistente/Monstruo.vue';
+import { CREW, PAPEL, PREGUNTAS_CLIENTE, PREGUNTAS_EPA, usarMomento } from '@/Components/Asistente/monstruos';
 
 // Conversación con el Asistente (2026-12-04). La usan el panel flotante y la
 // pestaña Asistente. `conversacionId` (v-model) es la conversación abierta;
@@ -19,17 +21,21 @@ const emit = defineEmits(['update:conversacionId', 'actualizada']);
 const esEpa = computed(() => usePage().props.auth?.user?.rol !== 'cliente');
 // Sin llave de Anthropic responde el modo básico (reglas, sin IA).
 const conIa = computed(() => !!usePage().props.asistenteConIa);
-const SUGERENCIAS_CLIENTE = [
-    '¿Cuáles fueron mis 5 mejores creativos por CAC el último mes?',
-    'Compara el CAC y los NC de este mes contra el mes anterior',
-    '¿Qué creativos de Conversion tienen el CAC más alto?',
-];
-const SUGERENCIAS_EPA = [
-    '¿Qué alertas de control de gasto hay hoy?',
-    '¿Cómo quedaron las últimas cargas de datos?',
-    'Resumen del último mes por plataforma y funnel',
-];
-const sugerencias = computed(() => (esEpa.value ? SUGERENCIAS_EPA : SUGERENCIAS_CLIENTE));
+// Monstruitos (2026-12-04): el del momento del día encabeza la bienvenida;
+// a un cliente solo se le sugieren preguntas de creativos.
+const momento = usarMomento();
+const sugerencias = computed(() => (esEpa.value ? PREGUNTAS_EPA : PREGUNTAS_CLIENTE));
+const mensajeMomento = computed(() => (esEpa.value ? momento.value.mensaje : momento.value.cliente));
+// El del momento va primero y más grande (el dormido de noche cuenta como el peludo).
+const crew = computed(() => {
+    const actual = momento.value.monstruo === 'peludoDormido' ? 'peludo' : momento.value.monstruo;
+    return [actual, ...CREW.filter((n) => n !== actual)].map((n) => ({
+        nombre: n === actual ? momento.value.monstruo : n,
+        accesorio: n === actual ? momento.value.accesorio : '',
+        actual: n === actual,
+    }));
+});
+const escribiendo = ref(false);
 
 const mensajes = ref([]);
 const entrada = ref('');
@@ -108,6 +114,7 @@ async function enviar(texto = entrada.value) {
                     r.texto = datos.texto;
                     r.creativos = datos.creativos ?? [];
                     r.pendiente = false;
+                    r.nuevo = true;
                     emit('actualizada');
                 }
                 bajar();
@@ -150,30 +157,54 @@ defineExpose({ enfocar: () => campo.value?.focus() });
             <p v-if="cargandoHistorial" class="chat-vacio">Cargando conversación…</p>
 
             <div v-else-if="!mensajes.length" class="chat-bienvenida">
+                <div class="crew">
+                    <Monstruo
+                        v-for="(m, k) in crew"
+                        :key="m.nombre"
+                        :nombre="m.nombre"
+                        :accesorio="m.accesorio"
+                        :tam="(compacto ? 48 : 64) * (m.actual ? 1.25 : 1)"
+                        animacion="flota"
+                        :style="{ '--retraso': `${k * 0.25}s` }"
+                    />
+                </div>
+                <span class="momento mono">{{ momento.etiqueta }}</span>
                 <p class="chat-bienvenida-titulo">¿Qué quieres saber?</p>
                 <p class="chat-bienvenida-texto">
+                    {{ mensajeMomento }}<br>
                     {{ esEpa ? 'Pregunta por creativos, cargas de datos, venta real, control de gasto o el historial de cambios.' : 'Pregunta por tus creativos: cuáles funcionan mejor, cómo van contra el mes anterior o cómo le fue a uno en particular.' }}
                 </p>
                 <div class="chat-sugerencias">
-                    <button v-for="s in sugerencias" :key="s" type="button" class="chat-sugerencia" @click="enviar(s)">{{ s }}</button>
+                    <button v-for="s in sugerencias" :key="s.texto" type="button" class="chat-sugerencia" @click="enviar(s.texto)">
+                        <Monstruo :nombre="s.monstruo" :tam="26" />
+                        <span>{{ s.texto }}</span>
+                    </button>
                 </div>
             </div>
 
             <template v-for="(m, i) in mensajes" :key="i">
                 <div v-if="m.rol === 'user'" class="msg msg-usuario">{{ m.texto }}</div>
                 <div v-else class="msg msg-asistente">
-                    <p v-if="m.consulta && !m.texto" class="msg-estado mono">
-                        <span class="punto" />{{ m.consulta }}
-                    </p>
-                    <div v-if="m.texto" class="md" v-html="markdown(m.texto)" />
-                    <CreativosAsistente v-if="m.creativos?.length" :creativos="m.creativos" />
-                    <p v-if="m.pendiente && m.texto && m.consulta" class="msg-estado mono"><span class="punto" />{{ m.consulta }}</p>
+                    <!-- Pensando: el de los libros con su laptop. -->
+                    <Monstruo v-if="m.pendiente && !m.texto" :nombre="PAPEL.pensando" accesorio="laptop" :tam="34" animacion="flota" class="msg-avatar" />
+                    <Monstruo v-else :nombre="PAPEL.responde" :tam="32" :animacion="m.nuevo ? 'brinca' : ''" class="msg-avatar" />
+                    <div class="msg-contenido">
+                        <p v-if="m.consulta && !m.texto" class="msg-estado mono">
+                            <span class="punto" />{{ m.consulta === 'Pensando…' ? 'Buscando en los datos del dashboard…' : m.consulta }}
+                        </p>
+                        <div v-if="m.texto" class="md" v-html="markdown(m.texto)" />
+                        <CreativosAsistente v-if="m.creativos?.length" :creativos="m.creativos" />
+                        <p v-if="m.pendiente && m.texto && m.consulta" class="msg-estado mono"><span class="punto" />{{ m.consulta }}</p>
+                    </div>
                 </div>
             </template>
         </div>
 
         <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
 
+        <div class="entrada-zona" :class="{ escribiendo }">
+        <!-- El rojo se asoma por detrás de la caja mientras escribes. -->
+        <Monstruo :nombre="PAPEL.escuchando" :tam="42" class="asoma" />
         <form class="chat-entrada" @submit.prevent="enviar()">
             <textarea
                 ref="campo"
@@ -183,6 +214,8 @@ defineExpose({ enfocar: () => campo.value?.focus() });
                 placeholder="Escribe tu pregunta…"
                 aria-label="Pregunta para el asistente"
                 @keydown="alTeclear"
+                @focus="escribiendo = true"
+                @blur="escribiendo = false"
             />
             <button v-if="enviando" type="button" class="chat-btn" title="Detener" @click="detener">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
@@ -191,6 +224,7 @@ defineExpose({ enfocar: () => campo.value?.focus() });
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
             </button>
         </form>
+        </div>
         <p class="chat-nota">
             {{ conIa ? 'Responde con los datos del dashboard. Revisa las cifras importantes en su pestaña.' : 'Modo básico (sin IA): entiende preguntas sobre rankings, resúmenes del mes y creativos por nombre.' }}
         </p>
@@ -405,5 +439,61 @@ defineExpose({ enfocar: () => campo.value?.focus() });
     margin: 6px 2px 0;
     font-size: 0.68rem;
     color: var(--text-faint);
+}
+.crew {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.momento {
+    display: inline-flex;
+    margin-bottom: 10px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    background: color-mix(in srgb, var(--amber) 16%, transparent);
+    color: var(--amber);
+}
+.chat-sugerencia {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.msg-asistente {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+.msg-avatar {
+    margin-top: 2px;
+}
+.msg-contenido {
+    min-width: 0;
+    flex: 1;
+}
+.entrada-zona {
+    position: relative;
+}
+.entrada-zona .chat-entrada {
+    position: relative;
+    z-index: 1;
+}
+.asoma {
+    position: absolute;
+    right: 56px;
+    top: -32px;
+    z-index: 0;
+    transform: translateY(28px);
+    transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+    pointer-events: none;
+}
+.entrada-zona.escribiendo .asoma {
+    transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    .asoma {
+        transition: none;
+    }
 }
 </style>
