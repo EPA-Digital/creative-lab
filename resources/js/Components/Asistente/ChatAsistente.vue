@@ -368,6 +368,10 @@ defineExpose({ enfocar: () => campo.value?.focus() });
     border-bottom: 1px solid var(--border);
     white-space: nowrap;
 }
+/* Los montos no se parten en dos líneas ("$375.3 / 0"). */
+.md :deep(td:not(:first-child)) {
+    white-space: nowrap;
+}
 .md :deep(td) {
     padding: 7px 10px 7px 0;
     border-bottom: 1px solid var(--border);
