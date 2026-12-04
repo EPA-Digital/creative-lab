@@ -94,9 +94,19 @@ class ClienteChatSinIa implements ClienteChat
         if (preg_match('/se apag|apago|apagaron|apagada|encendi|encendio|encendieron|prendi|prendieron|pausad|reactiv|dejo de gastar|dejaron de gastar|empezo a gastar|empezaron a gastar/', $t)) {
             return ['control_gasto', [...array_diff_key($base, ['mes' => 1]), 'vista' => 'cambios']];
         }
-        // El gasto de un día ("gasto de hoy / de ayer").
-        if (preg_match('/\b(hoy|ayer|gasto del dia|gasto diario|ultimo dia)\b/', $t) && ! preg_match('/alerta/', $t)) {
-            return ['control_gasto', [...array_diff_key($base, ['mes' => 1]), 'vista' => 'dia']];
+        // El gasto de hoy o de ayer (de las plataformas, actualizado cada hora),
+        // de una campaña si la nombra.
+        if (preg_match('/\b(hoy|ayer|gasto del dia|gasto diario|en este momento|ahorita)\b/', $t) && ! preg_match('/alerta/', $t)) {
+            return ['gasto_hoy', array_filter([
+                'pais' => $base['pais'] ?? null,
+                'dia' => preg_match('/\bayer\b/', $t) && ! preg_match('/\bhoy\b/', $t) ? 'ayer' : 'hoy',
+                'campania' => $this->campania($pregunta),
+            ])];
+        }
+        // Una campaña en particular ("¿cuánto presupuesto está gastando FB-AWARENESS-INT?").
+        $campania = $this->campania($pregunta);
+        if ($campania && preg_match('/presupuesto|budget|gast|invers|como va|rinde|resultados|alerta/', $t)) {
+            return ['control_gasto', [...array_diff_key($base, ['mes' => 1]), 'campania' => $campania, 'vista' => 'campania']];
         }
         if (preg_match('/alerta|control de gasto|presupuesto|budget|ultimos 7|ultima semana/', $t)) {
             return ['control_gasto', array_diff_key($base, ['mes' => 1])];
@@ -331,10 +341,11 @@ class ClienteChatSinIa implements ClienteChat
             'estado_cargas' => $this->fCargas($d),
             'venta_real' => $this->fVentaReal($d),
             'control_gasto' => match ($input['vista'] ?? null) {
-                'dia' => $this->fGastoDelDia($d),
                 'cambios' => $this->fCambiosCampanias($d),
+                'campania' => $this->fCampania($d),
                 default => $this->fControl($d),
             },
+            'gasto_hoy' => $this->fGastoHoy($d),
             'historial_cambios' => $this->fHistorial($d),
             default => 'Listo.',
         };
@@ -593,49 +604,113 @@ class ClienteChatSinIa implements ClienteChat
             $c['nombre'] ?: $c['campania'], (string) $c['medio'],
             $this->valor('gasto', $c['ultimos_7_dias']['gasto']), $this->valor('gasto', $c['mes_al_corte']['gasto']),
             $this->valor('nc', $c['mes_al_corte']['nc']), $this->valor('cac', $c['mes_al_corte']['cac']),
-            $c['budget'] !== null ? $this->valor('gasto', $c['budget']) : '—',
+            $c['budget'] ? $this->valor('gasto', $c['budget']) : '—',
         ], array_slice($d['campanias'], 0, 10));
 
         return $texto."\n**Campañas con más gasto en el mes**\n\n".$this->tabla(['Campaña', 'Medio', 'Gasto 7 días', 'Gasto mes', 'NC mes', 'CAC mes', 'Budget'], $filas);
     }
 
-    /** "¿Cuál fue el gasto de hoy?": el último día con datos completos. */
-    private function fGastoDelDia(array $d): string
+    /** Una campaña: gasto contra su budget, últimos 7 días, resultados y alertas. */
+    private function fCampania(array $d): string
     {
-        $dias = $d['dias_de_gasto_por_dia'] ?? [];
-        if ($dias === [] || $d['campanias'] === []) {
-            return "No hay gasto diario cargado para **{$d['pais']}**.";
+        $buscada = $d['campania_buscada'];
+        if ($d['campanias'] === []) {
+            return "No encontré en Control de gasto de **{$d['pais']}** una campaña con \"{$buscada}\". Revisa el nombre: puede ser el corto o el completo.";
         }
-        $ultimo = count($dias) - 1;
-        $delDia = fn (int $i) => array_sum(array_map(fn ($c) => $c['gasto_por_dia'][$i] ?? 0, $d['campanias']));
-        $total = $delDia($ultimo);
-        $anterior = $ultimo > 0 ? $delDia($ultimo - 1) : null;
-        $fecha = $this->fechaLegible($dias[$ultimo]);
-        $hoy = CarbonImmutable::now('America/Mexico_City')->toDateString();
+        if (count($d['campanias']) > 1) {
+            $filas = array_map(fn ($c) => [$c['nombre'] ?: $c['campania'], (string) $c['medio'], $this->valor('gasto', $c['mes_al_corte']['gasto']), $c['budget'] ? $this->valor('gasto', $c['budget']) : '—'], array_slice($d['campanias'], 0, 10));
 
-        // Sin gasto registrado ese día: decirlo, no responder "$0.00".
-        if ($total == 0) {
-            $costos = $d['ultimo_dia_con_costos'] ?? null;
-
-            return "No hay gasto registrado en **{$d['pais']}** el {$fecha}, que es el último día con costos y AppsFlyer completos."
-                .($costos ? " El último día con costos cargados es el {$this->fechaLegible($costos)}; si es reciente, falta cargar AppsFlyer para cerrar el día." : ' Revisa que los costos estén cargados.');
+            return 'Hay '.count($d['campanias'])." campañas con \"{$buscada}\" en **{$d['pais']}** (mes al {$this->fechaLegible($d['corte'])}). Escribe el nombre completo para ver una.\n\n"
+                .$this->tabla(['Campaña', 'Medio', 'Gasto mes', 'Budget'], $filas);
         }
 
-        $texto = ($dias[$ultimo] < $hoy ? 'El gasto de hoy todavía no está cargado. ' : '')
-            ."El último día completo en **{$d['pais']}** es el {$fecha}: **{$this->valor('gasto', $total)}**"
-            .($anterior ? ' ('.$this->pct($total, $anterior).' vs el día anterior, '.$this->valor('gasto', $anterior).')' : '').'.';
+        $c = $d['campanias'][0];
+        $mes = $c['mes_al_corte'];
+        $corte = $this->fechaLegible($d['corte']);
+        $nombre = $c['nombre'] ?: $c['campania'];
 
-        $top = collect($d['campanias'])->filter(fn ($c) => ($c['gasto_por_dia'][$ultimo] ?? 0) > 0)
-            ->sortByDesc(fn ($c) => $c['gasto_por_dia'][$ultimo])->take(8)
-            ->map(fn ($c) => [$c['nombre'] ?: $c['campania'], (string) $c['medio'], $this->valor('gasto', $c['gasto_por_dia'][$ultimo])])->values()->all();
-        if ($top) {
-            $texto .= "\n\n**Campañas con más gasto ese día**\n\n".$this->tabla(['Campaña', 'Medio', 'Gasto'], $top);
+        $etapa = ['AWA' => 'Awareness', 'CON' => 'Consideration', 'CONS' => 'Consideration', 'CNV' => 'Conversion', 'LOY' => 'Loyalty'][$c['funnel'] ?? ''] ?? $c['funnel'];
+        $lineas = ["**{$nombre}** (".ucfirst((string) $c['medio']).($etapa ? " · {$etapa}" : '').'), al '.$corte.':'];
+        $lineas[] = '- Gasto del mes: **'.$this->valor('gasto', $mes['gasto']).'**'
+            .($c['budget'] ? ' de un budget de '.$this->valor('gasto', $c['budget']).' ('.number_format($mes['gasto'] / $c['budget'] * 100, 0).'% usado)' : ' (sin budget en el Daily)');
+        if ($c['daily']) {
+            $lineas[] = '- Daily planeado: '.$this->valor('gasto', $c['daily']);
         }
-        if (($d['campanias_omitidas'] ?? 0) > 0) {
-            $texto .= "\n\n_El total considera las 40 campañas con más gasto del mes; hay {$d['campanias_omitidas']} más pequeñas._";
+        $lineas[] = '- Últimos 7 días: '.$this->valor('gasto', $c['ultimos_7_dias']['gasto']);
+        $lineas[] = '- Resultados del mes: '.number_format($mes['installs']).' installs, '.number_format($mes['nc']).' NC, '.number_format($mes['ordenes']).' órdenes'.($mes['cac'] ? ' · CAC '.$this->valor('cac', $mes['cac']) : '');
+        if ($c['responsable'] || $c['status']) {
+            $lineas[] = '- '.implode(' · ', array_filter([$c['status'] ? "Status: {$c['status']}" : null, $c['responsable'] ? "Responsable: {$c['responsable']}" : null]));
+        }
+        if ($d['alertas']) {
+            $lineas[] = "\n**Alertas (".count($d['alertas']).')**';
+            foreach (array_slice($d['alertas'], 0, 5) as $a) {
+                $lineas[] = "- {$a['titulo']}".($a['revisada_por'] ? " · revisada por {$a['revisada_por']}" : '');
+            }
+        }
+        $lineas[] = "\n_Para el gasto de hoy pregunta: \"gasto de hoy de {$buscada}\"._";
+
+        return implode("\n", $lineas);
+    }
+
+    /** "El gasto de hoy" (o de ayer), de todo el país o de una campaña. */
+    private function fGastoHoy(array $d): string
+    {
+        $cuando = $d['dia'] === 'ayer' ? 'ayer' : 'hoy';
+        $fecha = $this->fechaLegible($d['fecha']);
+        $hora = $d['actualizado'] ? CarbonImmutable::parse($d['actualizado'])->format('H:i') : null;
+        $alCorte = $hora ? " (datos de las plataformas al {$fecha}, {$hora} hora CDMX)" : " ({$fecha})";
+        $una = $d['campania_buscada'] && count($d['campanias']) === 1;
+
+        if ($d['campania_buscada'] && $d['campanias'] === []) {
+            return "No encontré gasto {$cuando} en **{$d['pais']}** para una campaña con \"{$d['campania_buscada']}\"."
+                .($d['sugerencias'] ? "\n\nCampañas con más gasto {$cuando}:\n- ".implode("\n- ", $d['sugerencias']) : '');
+        }
+        if ($d['total']['gasto'] == 0) {
+            return ($cuando === 'hoy' ? 'Todavía no hay gasto hoy' : 'No hay gasto registrado ayer')." en **{$d['pais']}**{$alCorte}.";
+        }
+
+        $t = $d['total'];
+        $sujeto = $una
+            ? "**{$d['campanias'][0]['campania']}** (".ucfirst($d['campanias'][0]['plataforma']).')'
+            : ($d['campania_buscada'] ? 'las '.count($d['campanias'])." campañas con \"{$d['campania_buscada']}\"" : "**{$d['pais']}**");
+        $texto = "Gasto de {$cuando} de {$sujeto}: **{$this->valor('gasto', $t['gasto'])}**{$alCorte}. "
+            .number_format($t['impresiones']).' impresiones y '.number_format($t['clicks']).' clicks'
+            .($t['impresiones'] > 0 ? ' (CTR '.number_format($t['clicks'] / $t['impresiones'] * 100, 2).'%)' : '').'.';
+
+        if ($c = $d['contra_ayer_misma_hora'] ?? null) {
+            $texto .= "\n\nAyer a la misma hora (hasta las {$c['hasta_hora']}:59) iban {$this->valor('gasto', $c['ayer'])}"
+                .($c['ayer'] > 0 ? ' ('.$this->pct($c['hoy'], $c['ayer']).' hoy)' : '')
+                ."; ayer cerró en {$this->valor('gasto', $c['ayer_completo'])}.";
+        }
+
+        if (! $una) {
+            if (! $d['campania_buscada'] && count($d['por_plataforma']) > 1) {
+                $texto .= "\n\n".implode(' · ', array_map(fn ($p, $g) => ucfirst($p).' '.$this->valor('gasto', $g), array_keys($d['por_plataforma']), $d['por_plataforma']));
+            }
+            $conGasto = array_values(array_filter($d['campanias'], fn ($c) => $c['gasto'] > 0));
+            $filas = array_map(fn ($c) => [$c['campania'], ucfirst($c['plataforma']), $this->valor('gasto', $c['gasto']), $this->valor('ctr', $c['ctr'])], array_slice($conGasto, 0, 8));
+            if ($filas) {
+                $texto .= "\n\n**Campañas con más gasto {$cuando}**\n\n".$this->tabla(['Campaña', 'Plataforma', 'Gasto', 'CTR'], $filas);
+            }
         }
 
         return $texto;
+    }
+
+    /** Nombre de campaña en la pregunta: entre comillas, en MAYÚSCULAS con guiones, o después de "campaña". */
+    private function campania(string $pregunta): ?string
+    {
+        if (preg_match('/["“\'«]([^"”\'»]{3,120})["”\'»]/u', $pregunta, $m)) {
+            return trim($m[1]);
+        }
+        if (preg_match('/\b[A-Z0-9]{2,}[_-][A-Z0-9_-]{3,}\b/', $pregunta, $m)) {
+            return $m[0];
+        }
+        if (preg_match('/\bcampa(?:ñ|n)a\s+(?:de\s+|llamada\s+)?([\p{L}0-9_-]{4,})/iu', $pregunta, $m)) {
+            return $m[1];
+        }
+
+        return null;
     }
 
     /** "¿Alguna campaña se apagó o encendió?": según su gasto día por día de la última semana. */

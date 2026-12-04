@@ -1,9 +1,11 @@
 <?php
 
 use Anthropic\Core\Exceptions\AuthenticationException;
+use App\Http\Controllers\EnVivoController;
 use App\Models\AsistenteConversacion;
 use App\Models\AsistenteMensaje;
 use App\Models\Creativo;
+use App\Models\CuentaPublicitaria;
 use App\Models\Pais;
 use App\Models\Resultado;
 use App\Models\User;
@@ -19,6 +21,7 @@ use Carbon\CarbonImmutable;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Asistente (chat con IA, 2026-12-04): los clientes solo consultan
@@ -325,7 +328,7 @@ it('si Anthropic no responde un momento, esa vez contesta el modo básico y la s
     expect($ia->llamadas)->toBe(2)->and(ClienteChatConRespaldo::iaDisponible())->toBeTrue();
 });
 
-it('EPA: gasto del último día y campañas que se apagaron o encendieron', function () {
+it('EPA: campañas que se apagaron o encendieron según su gasto diario', function () {
     $this->app->instance(ControlGasto::class, new class extends ControlGasto
     {
         public function armar(int $paisId, string $pais, ?string $al = null, ?CarbonImmutable $hoy = null): array
@@ -341,14 +344,19 @@ it('EPA: gasto del último día y campañas que se apagaron o encendieron', func
                     $campania('SIEMPRE', [10, 10, 10, 10, 10, 10, 30]),
                     $campania('APAGADA', [5, 5, 5, 5, 5, 0, 0]),
                     $campania('NUEVA', [0, 0, 0, 0, 0, 0, 20]),
+                    [...$campania('PAN_DTC_EPA_FB-AWARENESS-INT', [8, 8, 8, 8, 8, 8, 8]), 'budget' => 400.0, 'daily' => 12.0],
                 ],
             ];
         }
     });
 
-    $dia = preguntaBasica($this->epa, 'Podrías darme el gasto de hoy');
-    expect($dia)->toContain('El último día completo en **México** es el 30 de noviembre: **$50.00** (+400.0% vs el día anterior, $10.00)')
-        ->toContain('| SIEMPRE | meta | $30.00 |');
+    // Una campaña en singular: solo ella, no el reporte completo.
+    $una = preguntaBasica($this->epa, '¿Cuánto presupuesto está gastando esta campaña, FB-AWARENESS-INT?');
+    expect($una)->toStartWith('**PAN_DTC_EPA_FB-AWARENESS-INT** (Meta · Conversion), al 30 de noviembre:')
+        ->toContain('Gasto del mes: **$56.00** de un budget de $400.00 (14% usado)')
+        ->toContain('Daily planeado: $12.00')
+        ->toContain('gasto de hoy de FB-AWARENESS-INT')
+        ->not->toContain('SIEMPRE')->not->toContain('APAGADA');
 
     $cambios = preguntaBasica($this->epa, '¿Alguna campaña se apagó o encendió de manera reciente?');
     expect($cambios)->toContain('**Dejaron de gastar (1)**')->toContain('APAGADA (meta): último gasto el 28 de noviembre')
@@ -357,4 +365,36 @@ it('EPA: gasto del último día y campañas que se apagaron o encendieron', func
 
     // Un cliente no ve control de gasto.
     expect(preguntaBasica($this->cliente, '¿Alguna campaña se apagó?'))->toContain('no está disponible para tu usuario');
+});
+
+it('EPA: el gasto de hoy sale de las plataformas, por campaña y contra ayer a la misma hora', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 18:47', 'UTC'));
+    [$hoy] = EnVivoController::fechas('hoy');
+    [$ayer] = EnVivoController::fechas('ayer');
+    $cuenta = CuentaPublicitaria::create(['pais_id' => $this->mx->id, 'plataforma' => 'tiktok', 'id_externo' => '1', 'nombre' => 'MX TikTok', 'tipo' => 'tada']);
+    $anuncio = fn (string $fecha, string $id, string $nombre, float $costo) => DB::table('plataforma_anuncios_diario')->insert([
+        'cuenta_id' => 1, 'pais_id' => $this->mx->id, 'cuenta_publicitaria_id' => $cuenta->id, 'plataforma' => 'tiktok', 'fecha' => $fecha,
+        'campania_id' => $id, 'campania' => $nombre, 'anuncio_id' => $id.'-a', 'costo' => $costo, 'impresiones' => 10000, 'clicks' => 150, 'actualizado_en' => '2026-12-04 18:47:04',
+    ]);
+    $hora = fn (string $fecha, int $h, string $id, string $nombre, float $costo) => DB::table('plataforma_campanias_hora')->insert([
+        'cuenta_id' => 1, 'pais_id' => $this->mx->id, 'cuenta_publicitaria_id' => $cuenta->id, 'plataforma' => 'tiktok', 'fecha' => $fecha, 'hora' => $h,
+        'campania_id' => $id, 'campania' => $nombre, 'costo' => $costo,
+    ]);
+    $anuncio($hoy, 'c1', 'MEX_DTC_TAD_CNV_EPA_TKT-CONVERSION-AND-SMART', 300);
+    $anuncio($hoy, 'c2', 'MEX_DTC_TAD_AWA_EPA_TKT-AWARENESS', 100);
+    $hora($hoy, 11, 'c1', 'MEX_DTC_TAD_CNV_EPA_TKT-CONVERSION-AND-SMART', 300);
+    $hora($ayer, 10, 'c1', 'MEX_DTC_TAD_CNV_EPA_TKT-CONVERSION-AND-SMART', 200);
+    $hora($ayer, 20, 'c1', 'MEX_DTC_TAD_CNV_EPA_TKT-CONVERSION-AND-SMART', 150);
+
+    $todo = preguntaBasica($this->epa, '¿Cuál es el gasto de hoy?');
+    expect($todo)->toContain('Gasto de hoy de **México**: **$400.00** (datos de las plataformas al 4 de diciembre, 12:47 hora CDMX)')
+        ->toContain('| MEX_DTC_TAD_CNV_EPA_TKT-CONVERSION-AND-SMART | Tiktok | $300.00 | 1.50% |');
+
+    $una = preguntaBasica($this->epa, 'Podrías darme el gasto de hoy para la campaña MEX_DTC_TAD_CNV_EPA_TKT-CONVERSION-AND-SMART');
+    expect($una)->toStartWith('Gasto de hoy de **MEX_DTC_TAD_CNV_EPA_TKT-CONVERSION-AND-SMART** (Tiktok): **$300.00**')
+        ->toContain('Ayer a la misma hora (hasta las 11:59) iban $200.00 (+50.0% hoy); ayer cerró en $350.00.')
+        ->not->toContain('| Campaña |');
+
+    expect(preguntaBasica($this->epa, 'gasto de hoy de la campaña "NO-EXISTE"'))->toContain('No encontré gasto hoy en **México** para una campaña con "NO-EXISTE"');
+    expect(preguntaBasica($this->cliente, '¿Cuál es el gasto de hoy?'))->toContain('no está disponible para tu usuario');
 });

@@ -2,6 +2,7 @@
 
 namespace App\Services\Asistente;
 
+use App\Http\Controllers\EnVivoController;
 use App\Models\Creativo;
 use App\Models\Importacion;
 use App\Models\Resultado;
@@ -12,6 +13,7 @@ use App\Services\Fuentes\HistorialCambios;
 use App\Services\Ingesta\VentaRealYAgrupacion;
 use App\Support\ErrorImportacion;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Las consultas que la IA del Asistente puede usar (2026-12-04). Cada una
@@ -30,7 +32,7 @@ use Carbon\CarbonImmutable;
  */
 final class HerramientasAsistente
 {
-    private const SOLO_EPA = ['estado_cargas', 'venta_real', 'control_gasto', 'historial_cambios'];
+    private const SOLO_EPA = ['estado_cargas', 'venta_real', 'control_gasto', 'gasto_hoy', 'historial_cambios'];
 
     private const FUNNEL = ['AWA' => 'Awareness', 'CON' => 'Consideration', 'CONS' => 'Consideration', 'CNV' => 'Conversion', 'LOY' => 'Loyalty'];
 
@@ -155,7 +157,24 @@ final class HerramientasAsistente
                 'description' => 'Control de gasto por campaña: alertas abiertas, gasto del último día con datos completos y día por día de la última semana (para ver qué campañas se apagaron o encendieron), instalaciones/NC/órdenes de los últimos 7 días y del mes al corte, budget planeado y responsable. El gasto de hoy todavía no está cargado: el dato más reciente es el del corte.',
                 'input_schema' => [
                     'type' => 'object',
-                    'properties' => ['pais' => $pais, 'al' => ['type' => 'string', 'description' => 'Fecha de corte YYYY-MM-DD. Por omisión, el último día con datos completos.']],
+                    'properties' => [
+                        'pais' => $pais,
+                        'al' => ['type' => 'string', 'description' => 'Fecha de corte YYYY-MM-DD. Por omisión, el último día con datos completos.'],
+                        'campania' => ['type' => 'string', 'description' => 'Opcional: parte del nombre de una campaña (nombre corto o completo) para ver solo esa y sus alertas.'],
+                    ],
+                    'additionalProperties' => false,
+                ],
+            ],
+            [
+                'name' => 'gasto_hoy',
+                'description' => 'Gasto del día que va (o de ayer) por campaña en Meta, TikTok y Google, directo de las plataformas y actualizado cada hora; en USD, con impresiones y clicks. Úsala para "el gasto de hoy" o de una campaña hoy. El día es el de la hora de CDMX.',
+                'input_schema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'pais' => $pais,
+                        'dia' => ['type' => 'string', 'enum' => ['hoy', 'ayer']],
+                        'campania' => ['type' => 'string', 'description' => 'Opcional: parte del nombre de la campaña para filtrar.'],
+                    ],
                     'additionalProperties' => false,
                 ],
             ],
@@ -200,6 +219,7 @@ final class HerramientasAsistente
             'estado_cargas' => $this->estadoCargas($input),
             'venta_real' => $this->ventaReal($input),
             'control_gasto' => $this->controlGasto($input),
+            'gasto_hoy' => $this->gastoHoy($input),
             'historial_cambios' => $this->historialCambios($input),
             default => throw new ConsultaNoPermitida("No existe la consulta \"{$nombre}\"."),
         };
@@ -528,7 +548,9 @@ final class HerramientasAsistente
                 'funnel' => $c['funnel'],
                 'status' => $c['status'],
                 'responsable' => $c['responsable'],
-                'budget' => $c['budget'],
+                // Sin budget en el Daily = null (no $0).
+                'budget' => $c['budget'] ?: null,
+                'daily' => $c['daily'] ?? null,
                 'ultimos_7_dias' => $sumar($c['serie'], $semana),
                 'mes_al_corte' => $sumar($c['serie'], $mes),
                 // Gasto día por día de la última semana (el más viejo primero):
@@ -537,6 +559,12 @@ final class HerramientasAsistente
             ])
             ->sortByDesc(fn ($c) => $c['mes_al_corte']['gasto'])
             ->values();
+
+        // Una campaña en particular: solo ella y sus alertas.
+        $texto = mb_strtolower(trim((string) ($input['campania'] ?? '')));
+        $coincide = fn (?string ...$nombres) => $texto === '' || collect($nombres)->filter()->contains(fn ($n) => str_contains(mb_strtolower($n), $texto));
+        $campanias = $campanias->filter(fn ($c) => $coincide($c['campania'], $c['nombre']))->values();
+        $alertas = collect($datos['alertasCuenta'])->filter(fn ($a) => $coincide($a['campania'] ?? null, $a['nombre'] ?? null));
 
         $revisadas = (array) $datos['revisadas'];
 
@@ -548,12 +576,77 @@ final class HerramientasAsistente
             'ultimo_dia_con_costos' => $datos['ultimoCosto'],
             'ultimo_dia_con_appsflyer' => $datos['ultimoAf'],
             'plan' => $datos['plan'],
-            'alertas' => collect($datos['alertasCuenta'])->map(fn ($a) => [
+            'campania_buscada' => $texto !== '' ? $input['campania'] : null,
+            'alertas' => $alertas->map(fn ($a) => [
                 ...array_diff_key($a, array_flip(['clave'])),
                 'revisada_por' => $revisadas[$a['clave'] ?? ''] ?? null,
             ])->values()->all(),
             'campanias' => $campanias->take(40)->all(),
             'campanias_omitidas' => max(0, $campanias->count() - 40),
+        ];
+    }
+
+    private function gastoHoy(array $input): array
+    {
+        $pais = $this->contexto->pais($input['pais'] ?? null);
+        $dia = ($input['dia'] ?? 'hoy') === 'ayer' ? 'ayer' : 'hoy';
+        [$fecha] = EnVivoController::fechas($dia);
+        $texto = trim((string) ($input['campania'] ?? ''));
+
+        $base = DB::table('plataforma_anuncios_diario')
+            ->where('cuenta_id', $this->contexto->cuenta->id)->where('pais_id', $pais['id'])->where('fecha', $fecha);
+        $filas = (clone $base)
+            ->groupBy('plataforma', 'campania_id')
+            ->selectRaw('plataforma, campania_id, MAX(campania) campania, SUM(costo) costo, SUM(impresiones) impresiones, SUM(clicks) clicks')
+            ->get()
+            ->map(fn ($f) => [
+                'campania' => $f->campania,
+                'plataforma' => $f->plataforma,
+                'gasto' => round((float) $f->costo, 2),
+                'impresiones' => (int) $f->impresiones,
+                'clicks' => (int) $f->clicks,
+                'ctr' => $f->impresiones > 0 ? round($f->clicks / $f->impresiones * 100, 2) : null,
+                'cpm' => $f->impresiones > 0 ? round($f->costo / $f->impresiones * 1000, 2) : null,
+            ])
+            ->sortByDesc('gasto')->values();
+
+        $elegidas = $texto === '' ? $filas : $filas->filter(fn ($c) => str_contains(mb_strtolower($c['campania']), mb_strtolower($texto)))->values();
+        $actualizado = (clone $base)->max('actualizado_en');
+        $suma = fn ($c, string $k) => round($c->sum($k), 2);
+
+        // Hoy contra ayer a la misma hora (gasto por hora; hora de la cuenta
+        // en cada plataforma), con el mismo filtro de campaña.
+        $comparacion = null;
+        if ($dia === 'hoy') {
+            $porHora = fn () => DB::table('plataforma_campanias_hora')
+                ->where('cuenta_id', $this->contexto->cuenta->id)->where('pais_id', $pais['id'])
+                ->when($texto !== '', fn ($q) => $q->where('campania', 'like', '%'.$texto.'%'));
+            $hasta = $porHora()->where('fecha', $fecha)->max('hora');
+            if ($hasta !== null) {
+                [$ayer] = EnVivoController::fechas('ayer');
+                $comparacion = [
+                    'hasta_hora' => (int) $hasta,
+                    'hoy' => round((float) $porHora()->where('fecha', $fecha)->where('hora', '<=', $hasta)->sum('costo'), 2),
+                    'ayer' => round((float) $porHora()->where('fecha', $ayer)->where('hora', '<=', $hasta)->sum('costo'), 2),
+                    'ayer_completo' => round((float) $porHora()->where('fecha', $ayer)->sum('costo'), 2),
+                ];
+            }
+        }
+
+        return [
+            'pais' => $pais['nombre'],
+            'moneda' => 'USD',
+            'dia' => $dia,
+            'fecha' => $fecha,
+            'actualizado' => $actualizado ? CarbonImmutable::parse($actualizado, 'UTC')->setTimezone('America/Mexico_City')->toIso8601String() : null,
+            'campania_buscada' => $texto ?: null,
+            'total' => ['gasto' => $suma($elegidas, 'gasto'), 'impresiones' => (int) $elegidas->sum('impresiones'), 'clicks' => (int) $elegidas->sum('clicks')],
+            'por_plataforma' => $elegidas->groupBy('plataforma')->map(fn ($g) => $suma($g, 'gasto'))->all(),
+            'campanias' => $elegidas->take(25)->all(),
+            'contra_ayer_misma_hora' => $comparacion,
+            'campanias_con_gasto' => $filas->where('gasto', '>', 0)->count(),
+            // Si la búsqueda no encontró nada: las de más gasto, para sugerir.
+            'sugerencias' => $texto !== '' && $elegidas->isEmpty() ? $filas->take(5)->pluck('campania')->all() : [],
         ];
     }
 

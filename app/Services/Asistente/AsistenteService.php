@@ -35,6 +35,7 @@ class AsistenteService
         'estado_cargas' => 'Revisando cargas de datos',
         'venta_real' => 'Revisando venta real',
         'control_gasto' => 'Revisando control de gasto',
+        'gasto_hoy' => 'Revisando el gasto del día',
         'historial_cambios' => 'Revisando historial de cambios',
     ];
 
