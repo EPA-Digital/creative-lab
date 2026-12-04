@@ -2,6 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, computed, nextTick } from 'vue';
 import { Link, usePage, router } from '@inertiajs/vue3';
 import Aviso2fa from '@/Components/Aviso2fa.vue';
+import PanelAsistente from '@/Components/Asistente/PanelAsistente.vue';
 import { urlPais } from '@/rutas';
 import { iniciales } from '@/cuentas';
 import LogoCuenta from '@/Components/Cuenta/LogoCuenta.vue';
@@ -38,14 +39,14 @@ const puedeVerUsuarios = computed(() => usuario.value && ['gerente', 'director',
 
 // Ruta de cada vista dentro de /{cuenta}/pais/{pais}; cambiar de país
 // conserva la vista en la que está.
-const RUTA_VISTA = { resumen: '/analisis', creativos: '/analisis', inteligencia: '/inteligencia', fuentes: '/fuentes', funnel: '/funnel', channel: '/channel', so: '/so', weekly: '/weekly', daily: '/daily', 'control-gasto': '/control-gasto', 'en-vivo': '/en-vivo', historial: '/historial', optimizaciones: '/optimizaciones', 'diario-medio': '/diario-medio', 'diario-campania': '/diario-campania', 'af-data': '/af-data', 'medios-data': '/medios-data', importar: '/importar', ajustes: '/ajustes' };
+const RUTA_VISTA = { resumen: '/analisis', creativos: '/analisis', inteligencia: '/inteligencia', fuentes: '/fuentes', funnel: '/funnel', channel: '/channel', so: '/so', weekly: '/weekly', daily: '/daily', 'control-gasto': '/control-gasto', 'en-vivo': '/en-vivo', historial: '/historial', optimizaciones: '/optimizaciones', 'diario-medio': '/diario-medio', 'diario-campania': '/diario-campania', 'af-data': '/af-data', 'medios-data': '/medios-data', importar: '/importar', ajustes: '/ajustes', asistente: '/asistente' };
 
 // Menú en árbol plegable (2026-11-17, pedido explícito): Resumen, Análisis,
 // Datos y Fuentes como ramas; cada vista es una hoja. Un 'cliente' solo ve
 // Creativos.
 const ARBOL = computed(() => {
     if (!esEpa.value) {
-        return [{ id: 'analisis', label: 'Análisis', icono: 'grafica', hijos: [{ vista: 'creativos', label: 'Creativos' }] }];
+        return [{ id: 'analisis', label: 'Análisis', icono: 'grafica', hijos: [{ vista: 'creativos', label: 'Creativos' }, { vista: 'asistente', label: 'Asistente' }] }];
     }
     return [
         { id: 'resumen', label: 'Resumen', icono: 'house', hijos: [{ vista: 'daily', label: 'Daily', proximamente: !tieneCanales.value }, ...(tieneCanales.value ? [{ vista: 'control-gasto', label: 'Control de gasto' }, { vista: 'en-vivo', label: 'En vivo' }] : []), ...(tieneWeekly.value ? [{ vista: 'weekly', label: 'Weekly' }] : []), ...(tieneCanales.value ? [{ vista: 'optimizaciones', label: 'Optimizaciones' }] : []), { vista: 'historial', label: 'Historial de cambios' }] },
@@ -56,6 +57,7 @@ const ARBOL = computed(() => {
             hijos: [
                 { vista: 'creativos', label: 'Creativos' },
                 { vista: 'inteligencia', label: 'Inteligencia' },
+                { vista: 'asistente', label: 'Asistente' },
                 { vista: 'insights', label: 'Insights', proximamente: true },
             ],
         },
@@ -417,6 +419,9 @@ onBeforeUnmount(() => {
             <Aviso2fa />
             <slot />
         </div>
+
+        <!-- Asistente (2026-12-04): en todas las pestañas de un país. -->
+        <PanelAsistente v-if="RUTA_VISTA[vistaActiva] && vistaActiva !== 'asistente'" :pais="pais" :vista="vistaActiva" />
     </div>
 </template>
 

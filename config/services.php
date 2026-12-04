@@ -87,6 +87,9 @@ return [
     'anthropic' => [
         'api_key' => env('ANTHROPIC_API_KEY'),
         'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5'),
+        // Asistente (chat, 2026-12-04).
+        'modelo_asistente' => env('ANTHROPIC_MODELO_ASISTENTE', 'claude-opus-5-5'),
+        'esfuerzo_asistente' => env('ANTHROPIC_ESFUERZO_ASISTENTE', 'medium'),
     ],
 
     // Login EPA vía Google (Socialite) -- ver GoogleAuthController. redirect

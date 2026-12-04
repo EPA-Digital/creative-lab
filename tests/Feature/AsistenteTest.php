@@ -1,0 +1,273 @@
+<?php
+
+use App\Models\AsistenteConversacion;
+use App\Models\Creativo;
+use App\Models\Pais;
+use App\Models\Resultado;
+use App\Models\User;
+use App\Services\Asistente\AdjuntosCreativos;
+use App\Services\Asistente\ClienteChat;
+use App\Services\Asistente\ConsultaNoPermitida;
+use App\Services\Asistente\ContextoAsistente;
+use App\Services\Asistente\HerramientasAsistente;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+/**
+ * Asistente (chat con IA, 2026-12-04): los clientes solo consultan
+ * creativos de sus países; EPA consulta todo. Los números son los mismos
+ * que la pestaña Creativos.
+ */
+uses(RefreshDatabase::class);
+
+/** ClienteChat falso: devuelve respuestas fijas y guarda lo que recibió. */
+class ClienteChatFalso implements ClienteChat
+{
+    public array $llamadas = [];
+
+    public function __construct(private array $respuestas) {}
+
+    public function responder(array $system, array $mensajes, array $herramientas, callable $alTexto): array
+    {
+        $this->llamadas[] = compact('system', 'mensajes', 'herramientas');
+        $r = array_shift($this->respuestas);
+        foreach ($r['content'] as $b) {
+            if ($b['type'] === 'text') {
+                $alTexto($b['text']);
+            }
+        }
+
+        return $r + ['usage' => ['input_tokens' => 10, 'output_tokens' => 5]];
+    }
+}
+
+function usoDeConsulta(string $nombre, array $input = []): array
+{
+    return ['stop_reason' => 'tool_use', 'content' => [
+        ['type' => 'thinking', 'thinking' => '', 'signature' => 'firma'],
+        ['type' => 'tool_use', 'id' => 'tu_'.$nombre, 'name' => $nombre, 'input' => $input, 'caller' => null],
+    ]];
+}
+
+function textoFinal(string $texto): array
+{
+    return ['stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => $texto, 'citations' => null]]];
+}
+
+beforeEach(function () {
+    $this->mx = Pais::create(['codigo' => 'MX', 'nombre' => 'México']);
+    $this->pe = Pais::create(['codigo' => 'PE', 'nombre' => 'Perú']);
+    $this->cliente = User::factory()->create(['rol' => 'cliente']);
+    $this->cliente->paises()->attach($this->mx->id);
+    $this->epa = User::factory()->create(['rol' => 'gerente']);
+    $this->epa->paises()->attach([$this->mx->id, $this->pe->id]);
+
+    $resultado = function (string $adId, string $arte, ?string $funnel, string $mes, array $valores) {
+        $creativo = Creativo::firstOrCreate(
+            ['ad_id' => $adId, 'pais_id' => $this->mx->id],
+            ['nombre_comun' => $arte, 'nombre_completo' => "AD-{$arte}-{$adId}", 'plataforma' => 'meta', 'funnel' => $funnel, 'tipo_cuenta' => 'DTC'],
+        );
+        Resultado::create([
+            'creativo_id' => $creativo->id, 'mes' => $mes, 'fecha_inicio' => "{$mes}-01", 'fecha_fin' => "{$mes}-28",
+            'impressions' => 1000, 'clicks' => 10, 'installs' => 5, 'reorders' => 0, 'tiene_meta' => true, ...$valores,
+        ]);
+    };
+    // CHIELERA tiene 2 anuncios: se suma como un solo arte (igual que la pestaña).
+    $resultado('1', 'CHIELERA', 'CNV', '2026-11', ['cost' => 100, 'nc' => 10, 'orders' => 40, 'cac' => 10]);
+    $resultado('2', 'CHIELERA', 'CNV', '2026-11', ['cost' => 200, 'nc' => 10, 'orders' => 60, 'cac' => 20]);
+    $resultado('3', 'BARATO', 'CNV', '2026-11', ['cost' => 50, 'nc' => 10, 'orders' => 20, 'cac' => 5]);
+    $resultado('4', 'SINCLASE', null, '2026-11', ['cost' => 10, 'nc' => 5, 'orders' => 5, 'cac' => 2]);
+    $resultado('1', 'CHIELERA', 'CNV', '2026-10', ['cost' => 90, 'nc' => 3, 'orders' => 9, 'cac' => 30]);
+});
+
+function herramientas(User $u, string $pais = 'mexico'): HerramientasAsistente
+{
+    return new HerramientasAsistente(ContextoAsistente::armar($u, $pais));
+}
+
+it('un cliente solo tiene consultas de creativos y no puede pedir las de EPA', function () {
+    $h = herramientas($this->cliente);
+
+    expect(array_column($h->definiciones(), 'name'))->toBe(['meses_disponibles', 'resumen_mes', 'ranking_creativos', 'comparar_meses', 'buscar_creativos'])
+        ->and(fn () => $h->ejecutar('estado_cargas', []))->toThrow(ConsultaNoPermitida::class)
+        ->and(fn () => $h->ejecutar('ranking_creativos', ['pais' => 'peru', 'metrica' => 'cac', 'orden' => 'mejores']))->toThrow(ConsultaNoPermitida::class);
+
+    expect(array_column(herramientas($this->epa)->definiciones(), 'name'))->toContain('estado_cargas', 'control_gasto', 'historial_cambios');
+});
+
+it('el ranking agrupa por arte como la pestaña y "mejor" CAC es el más bajo', function () {
+    $r = herramientas($this->epa)->ejecutar('ranking_creativos', ['metrica' => 'cac', 'orden' => 'mejores']);
+
+    // SINCLASE (5 NC) no llega al volumen mínimo de CAC (10 NC).
+    expect($r['mes'])->toBe('2026-11')
+        ->and(array_column($r['creativos'], 'arte'))->toBe(['BARATO', 'CHIELERA'])
+        ->and($r['volumen_minimo'])->toBe(['base' => 'nc', 'valor' => 10])
+        ->and($r['creativos'][1])->toMatchArray(['anuncios' => 2, 'gasto' => 300.0, 'nc' => 20, 'cac' => 15.0]);
+
+    // Con un mínimo de NC explícito entra.
+    $todos = herramientas($this->epa)->ejecutar('ranking_creativos', ['metrica' => 'cac', 'orden' => 'mejores', 'minimo_nc' => 1]);
+    expect(array_column($todos['creativos'], 'arte'))->toBe(['SINCLASE', 'BARATO', 'CHIELERA']);
+
+    // Un cliente no ve lo "Sin clasificar".
+    $delCliente = herramientas($this->cliente)->ejecutar('ranking_creativos', ['metrica' => 'cac', 'orden' => 'mejores']);
+    expect(array_column($delCliente['creativos'], 'arte'))->toBe(['BARATO', 'CHIELERA']);
+});
+
+it('busca un creativo y devuelve su tendencia por mes; el resumen compara con el mes anterior', function () {
+    $h = herramientas($this->cliente);
+    $b = $h->ejecutar('buscar_creativos', ['texto' => 'chiel']);
+
+    expect($b['encontrados'])->toBe(1)
+        ->and($b['creativos'][0]['por_mes']['2026-10']['cac'])->toBe(30.0)
+        ->and($b['creativos'][0]['por_mes']['2026-11']['nc'])->toBe(20);
+
+    $res = $h->ejecutar('resumen_mes', ['mes' => '2026-11']);
+    expect($res['actual']['total'])->toMatchArray(['gasto' => 350.0, 'nc' => 30, 'cac' => 11.67])
+        ->and($res['mes_anterior']['mes'])->toBe('2026-10');
+});
+
+it('responde en streaming, ejecuta las consultas y guarda la conversación', function () {
+    $falso = new ClienteChatFalso([
+        usoDeConsulta('ranking_creativos', ['metrica' => 'cac', 'orden' => 'mejores', 'limite' => 1]),
+        textoFinal('El mejor CAC de noviembre es **BARATO** ($5.00).'),
+    ]);
+    $this->app->instance(ClienteChat::class, $falso);
+
+    $respuesta = $this->actingAs($this->cliente)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => '¿Cuál es el mejor creativo?', 'vista' => 'creativos']);
+    $cuerpo = $respuesta->streamedContent();
+
+    expect($respuesta->headers->get('Content-Type'))->toStartWith('text/event-stream')
+        ->and($cuerpo)->toContain('event: consulta')->toContain('Ordenando creativos')->toContain('event: fin');
+
+    // La segunda llamada lleva el resultado real de la consulta.
+    $resultado = json_decode($falso->llamadas[1]['mensajes'][2]['content'][0]['content'], true);
+    expect($resultado['creativos'][0]['arte'])->toBe('BARATO')
+        ->and($falso->llamadas[1]['mensajes'][1]['content'][1])->not->toHaveKey('caller')
+        // Las instrucciones son las del cliente.
+        ->and($falso->llamadas[0]['system'][0]['text'])->toContain('solo puedes ayudar con los creativos');
+
+    $conv = AsistenteConversacion::where('user_id', $this->cliente->id)->sole();
+    expect($conv->mensajes->pluck('rol')->all())->toBe(['user', 'assistant'])
+        ->and($conv->mensajes[1]->contenido)->toContain('BARATO')
+        ->and($conv->mensajes[1]->consultas[0]['nombre'])->toBe('ranking_creativos');
+});
+
+it('si la IA pide una consulta de EPA para un cliente, recibe un error y no los datos', function () {
+    $falso = new ClienteChatFalso([usoDeConsulta('estado_cargas'), textoFinal('Aquí solo puedo ayudarte con los creativos.')]);
+    $this->app->instance(ClienteChat::class, $falso);
+
+    $this->actingAs($this->cliente)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => '¿Cómo van las cargas?'])->streamedContent();
+
+    $resultado = $falso->llamadas[1]['mensajes'][2]['content'][0];
+    expect($resultado['is_error'])->toBeTrue()->and($resultado['content'])->not->toContain('cargas"')
+        // Un tool_use sin argumentos se devuelve como objeto, no como lista.
+        ->and($falso->llamadas[1]['mensajes'][1]['content'][1]['input'])->toBeInstanceOf(stdClass::class);
+});
+
+it('cada quien ve solo sus conversaciones', function () {
+    $ajena = AsistenteConversacion::create(['user_id' => $this->epa->id, 'titulo' => 'Privada']);
+
+    $this->actingAs($this->cliente)->getJson("/tada/pais/mexico/asistente/conversaciones/{$ajena->id}")->assertNotFound();
+    // Con una conversación ajena (o borrada) empieza una nueva; la ajena no se toca.
+    config(['services.anthropic.api_key' => null]);
+    $this->actingAs($this->cliente)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => 'hola', 'conversacion_id' => $ajena->id])->assertOk()->streamedContent();
+    expect($ajena->mensajes()->count())->toBe(0)
+        ->and(AsistenteConversacion::where('user_id', $this->cliente->id)->count())->toBe(1);
+    $this->actingAs($this->cliente)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => 'hola', 'conversacion_id' => 999999])->assertOk()->streamedContent();
+    $this->actingAs($this->cliente)->get('/tada/pais/mexico/asistente')->assertOk()
+        ->assertInertia(fn ($p) => $p->component('Asistente')->has('conversaciones', 2));
+    $this->actingAs($this->epa)->getJson('/tada/pais/mexico/asistente/conversaciones')->assertJsonPath('conversaciones.0.titulo', 'Privada');
+});
+
+/** Pregunta en modo básico (sin llave de Anthropic) y devuelve la respuesta guardada. */
+function preguntaBasica(User $u, string $pregunta): string
+{
+    config(['services.anthropic.api_key' => null]);
+    test()->actingAs($u)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => $pregunta])->streamedContent();
+
+    return AsistenteConversacion::where('user_id', $u->id)->latest('id')->first()->mensajes()->where('rol', 'assistant')->reorder('id', 'desc')->value('contenido');
+}
+
+it('sin llave de Anthropic responde en modo básico con los datos del dashboard', function () {
+    $ranking = preguntaBasica($this->cliente, '¿Cuáles son los 2 mejores creativos por CAC de noviembre 2026?');
+    expect($ranking)->toContain('Mejores creativos por **CAC**')->toContain('| 1 | BARATO |')->toContain('| 2 | CHIELERA |')->toContain('$15.00')
+        ->not->toContain('SINCLASE');
+
+    $busqueda = preguntaBasica($this->cliente, '¿Cómo le fue a CHIELERA?');
+    expect($busqueda)->toContain('**CHIELERA**')->toContain('octubre 2026')->toContain('$30.00');
+
+    $resumen = preguntaBasica($this->cliente, 'Resumen de noviembre 2026');
+    expect($resumen)->toContain('Gasto: $350.00')->toContain('vs octubre 2026');
+
+    // Un cliente que pide algo de EPA recibe la negativa, no los datos.
+    expect(preguntaBasica($this->cliente, '¿Cómo quedaron las cargas?'))->toContain('no está disponible para tu usuario');
+
+    // EPA sí ve las cargas.
+    expect(preguntaBasica($this->epa, '¿Cómo quedaron las últimas cargas?'))->toContain('no tiene cargas registradas');
+
+    // Algo que no entiende: explica qué sí puede responder.
+    expect(preguntaBasica($this->cliente, 'hola'))->toContain('modo básico');
+});
+
+it('compara el mejor creativo entre dos meses, por etapa o "el 1" de cada mes', function () {
+    Creativo::create(['ad_id' => '5', 'pais_id' => $this->mx->id, 'nombre_comun' => 'OCTUBRE-TOP', 'nombre_completo' => 'AD-OCT', 'plataforma' => 'tiktok', 'funnel' => 'CNV', 'tipo_cuenta' => 'DTC'])
+        ->resultados()->create(['mes' => '2026-10', 'fecha_inicio' => '2026-10-01', 'fecha_fin' => '2026-10-31', 'cost' => 120, 'impressions' => 5000, 'clicks' => 100, 'installs' => 20, 'nc' => 12, 'orders' => 30, 'reorders' => 0, 'cac' => 10, 'tiene_meta' => true]);
+
+    $porEtapa = preguntaBasica($this->cliente, '¿Cuál fue el mejor creativo de nov vs oct?');
+    expect($porEtapa)->toContain('**octubre 2026** contra **noviembre 2026**')
+        ->toContain('**Conversion** (gana el menor CAC')
+        ->toContain('En octubre 2026 fue **OCTUBRE-TOP**')
+        ->toContain('En noviembre 2026 fue **BARATO**')
+        // La métrica que decide va primero en las diferencias.
+        ->toContain('Principal diferencia (noviembre 2026 vs octubre 2026): CAC $5.00 vs $10.00 (-50%)');
+
+    // "El 1" de cada mes, en general, en la misma conversación.
+    $conv = AsistenteConversacion::where('user_id', $this->cliente->id)->latest('id')->first();
+    $this->actingAs($this->cliente)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => 'Compara el 1 de octubre vs el 1 de noviembre', 'conversacion_id' => $conv->id])->streamedContent();
+    $general = $conv->mensajes()->where('rol', 'assistant')->reorder('id', 'desc')->value('contenido');
+    expect($general)->toContain('Comparo el mejor creativo de **octubre 2026** contra **noviembre 2026** en México (gana el menor CAC')
+        ->not->toContain('**Conversion**');
+});
+
+it('muestra con su imagen los creativos que menciona la respuesta', function () {
+    config(['services.anthropic.api_key' => null]);
+    Creativo::where('ad_id', '3')->update(['imagen_url' => 'https://cdn.example.com/barato.jpg']);
+
+    $cuerpo = test()->actingAs($this->cliente)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => '¿Cuáles son los 2 mejores creativos por CAC de noviembre 2026?'])->streamedContent();
+    // La URL viaja escapada en el JSON del evento.
+    expect($cuerpo)->toContain('"creativos":[{')->toContain('cdn.example.com');
+
+    $conv = AsistenteConversacion::where('user_id', $this->cliente->id)->latest('id')->first();
+    $mensaje = $conv->mensajes()->where('rol', 'assistant')->sole();
+    $barato = Creativo::where('ad_id', '3')->value('id');
+    expect($mensaje->creativos)->toHaveCount(2)->and($mensaje->creativos[0])->toBe($barato);
+
+    // Al reabrir la conversación vuelven con su imagen.
+    $this->actingAs($this->cliente)->getJson("/tada/pais/mexico/asistente/conversaciones/{$conv->id}")
+        ->assertJsonPath('mensajes.1.creativos.0.arte', 'BARATO')
+        ->assertJsonPath('mensajes.1.creativos.0.imagen', 'https://cdn.example.com/barato.jpg')
+        ->assertJsonPath('mensajes.1.creativos.1.arte', 'CHIELERA');
+});
+
+it('solo adjunta los creativos que la respuesta nombra', function () {
+    $candidatos = [['id' => 1, 'arte' => 'BARATO'], ['id' => 2, 'arte' => 'CHIELERA'], ['id' => 3, 'arte' => 'OTRO']];
+
+    expect(AdjuntosCreativos::mencionados($candidatos, 'CHIELERA le ganó a barato'))->toBe([2, 1]);
+});
+
+it('compara los totales de dos meses y empieza por la métrica que se pregunta', function () {
+    $r = preguntaBasica($this->cliente, '¿Cuál fue el gasto que tuvimos de octubre 2026 vs noviembre 2026?');
+
+    expect($r)->toContain('**México: noviembre 2026 vs octubre 2026**')
+        ->toContain('Gasto de noviembre 2026: **$350.00** contra $90.00 en octubre 2026 (+288.9%)')
+        ->toContain('| Métrica | Octubre 2026 | Noviembre 2026 | Cambio |');
+});
+
+it('"el mejor" pide uno solo y "los mejores" la lista', function () {
+    $uno = preguntaBasica($this->cliente, 'Me puedes mostrar el mejor creativo de noviembre 2026, hablando de mejor cac');
+    expect($uno)->toStartWith('El mejor creativo por **CAC** en **México**, noviembre 2026, fue **BARATO**')
+        ->not->toContain('| # |');
+    expect(AsistenteConversacion::where('user_id', $this->cliente->id)->latest('id')->first()->mensajes()->where('rol', 'assistant')->value('creativos'))->toHaveCount(1);
+
+    expect(preguntaBasica($this->cliente, '¿Cuáles son los mejores creativos de noviembre 2026 por CAC?'))->toContain('| 2 | CHIELERA |');
+    expect(preguntaBasica($this->cliente, 'Los 1 peores por CAC de noviembre 2026'))->toContain('El peor creativo por **CAC**');
+});

@@ -3,14 +3,20 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\Asistente\ClienteChat;
+use App\Services\Asistente\ClienteChatAnthropic;
+use App\Services\Asistente\ClienteChatSinIa;
 use App\Services\Ingesta\BigQueryClient;
 use App\Support\CuentaActual;
 use Google\Cloud\Storage\StorageClient;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -29,6 +35,12 @@ class AppServiceProvider extends ServiceProvider
         // BigQuery con las credenciales por defecto (ver BigQueryClient);
         // los tests lo reemplazan con un token fijo.
         $this->app->bind(BigQueryClient::class, fn () => BigQueryClient::fromConfig());
+        // Asistente: con ANTHROPIC_API_KEY responde Claude; sin ella, el modo
+        // básico (reglas + plantillas con los mismos datos). Los tests lo
+        // reemplazan con uno falso.
+        $this->app->bind(ClienteChat::class, fn ($app) => config('services.anthropic.api_key')
+            ? $app->make(ClienteChatAnthropic::class)
+            : $app->make(ClienteChatSinIa::class));
         // league/flysystem-google-cloud-storage no trae auto-registro de
         // Laravel -- disco 'gcs' (ver config/filesystems.php), usado por
         // ImagenCacheService. Autentica vía Application Default Credentials
@@ -63,6 +75,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Vite::prefetch(concurrency: 3);
+
+        // Asistente (2026-12-04): cada pregunta llama a la IA (cuesta), así
+        // que se limita por persona. Por minuto y por día.
+        RateLimiter::for('asistente', fn (Request $request) => [
+            Limit::perMinute(10)->by('asistente-min:'.$request->user()?->id)->response(fn () => response()->json(['message' => 'Hiciste muchas preguntas seguidas. Espera un minuto y vuelve a intentar.'], 429)),
+            Limit::perDay(200)->by('asistente-dia:'.$request->user()?->id)->response(fn () => response()->json(['message' => 'Llegaste al límite de preguntas de hoy. Mañana puedes seguir.'], 429)),
+        ]);
 
         // Multi-cuenta: los comandos propios sin cuenta explícita y los jobs
         // encolados antes del cambio corren en TaDa (todo lo que existía era

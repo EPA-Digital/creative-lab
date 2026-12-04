@@ -58,6 +58,8 @@ class HandleInertiaRequests extends Middleware
             // /{cuenta}/pais/{pais}/... y mostrarla en el nav) y las que
             // puede ver, con sus países, para cambiar de cuenta y de país.
             'cuentaActual' => fn () => $this->contextoCuentas($request)['actual'],
+            // Asistente: con IA (Claude) o en modo básico (sin ANTHROPIC_API_KEY).
+            'asistenteConIa' => (bool) config('services.anthropic.api_key'),
             // Países con AF data / Medios data / Fuentes (reglas en config/fuentes.php).
             'paisesConFuentes' => array_keys(config('fuentes', [])),
             'paisesConCanales' => array_keys(config('canales', [])),
