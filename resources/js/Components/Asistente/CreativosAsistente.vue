@@ -13,6 +13,27 @@ const fallidas = ref(new Set());
 const marcarFallida = (id) => {
     fallidas.value = new Set([...fallidas.value, id]);
 };
+// Métricas principales con que respondió la consulta (del periodo preguntado).
+const METRICAS = [
+    { clave: 'cac', label: 'CAC', tipo: 'dinero' },
+    { clave: 'nc', label: 'NC', tipo: 'entero' },
+    { clave: 'gasto', label: 'Gasto', tipo: 'dinero' },
+    { clave: 'ordenes', label: 'Órdenes', tipo: 'entero' },
+    { clave: 'cpo', label: 'CPO', tipo: 'dinero' },
+    { clave: 'installs', label: 'Installs', tipo: 'entero' },
+    { clave: 'cpi', label: 'CPI', tipo: 'dinero' },
+    { clave: 'ctr', label: 'CTR', tipo: 'pct' },
+];
+const formato = (v, tipo) => {
+    if (tipo === 'entero') return Math.round(v).toLocaleString('es-MX');
+    if (tipo === 'pct') return `${v.toLocaleString('es-MX', { maximumFractionDigits: 2 })}%`;
+    return `$${v.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+const metricas = (c, maximo = Infinity) => METRICAS
+    .filter((m) => typeof c.metricas?.[m.clave] === 'number')
+    .slice(0, maximo)
+    .map((m) => ({ ...m, valor: formato(c.metricas[m.clave], m.tipo) }));
+
 const subtitulo = (c) => [c.plataforma ? c.plataforma.charAt(0).toUpperCase() + c.plataforma.slice(1) : null, c.funnel].filter(Boolean).join(' · ');
 
 function alTeclear(e) {
@@ -32,6 +53,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', alTeclear));
             </span>
             <span class="adjunto-arte">{{ c.arte }}</span>
             <span class="adjunto-sub mono">{{ subtitulo(c) }}</span>
+            <span v-if="metricas(c).length" class="adjunto-metricas">
+                <span v-for="m in metricas(c, 3)" :key="m.clave" class="adjunto-metrica">
+                    <span class="mono">{{ m.label }}</span><b>{{ m.valor }}</b>
+                </span>
+            </span>
         </button>
     </div>
 
@@ -49,6 +75,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', alTeclear));
                     <p class="visor-arte">{{ abierto.arte }}</p>
                     <p class="visor-sub mono">{{ [subtitulo(abierto), abierto.formato, abierto.esVideo ? 'Video (se muestra la miniatura)' : null].filter(Boolean).join(' · ') }}</p>
                     <p v-if="abierto.nombre && abierto.nombre !== abierto.arte" class="visor-nombre mono">{{ abierto.nombre }}</p>
+                    <div v-if="metricas(abierto).length" class="visor-metricas">
+                        <div v-for="m in metricas(abierto)" :key="m.clave" class="visor-metrica">
+                            <span class="mono">{{ m.label }}</span>
+                            <b>{{ m.valor }}</b>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -126,6 +158,55 @@ onBeforeUnmount(() => window.removeEventListener('keydown', alTeclear));
 .adjunto-sub {
     font-size: 0.62rem;
     color: var(--text-muted);
+}
+.adjunto-metricas {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 2px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+}
+.adjunto-metrica {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.7rem;
+}
+.adjunto-metrica .mono {
+    font-size: 0.6rem;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.adjunto-metrica b {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 600;
+}
+.visor-metricas {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+}
+.visor-metrica {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--surface-2);
+}
+.visor-metrica .mono {
+    font-size: 0.62rem;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.visor-metrica b {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 1.05rem;
+    font-weight: 600;
 }
 .visor {
     position: relative;

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { svgMonstruo } from '@/Components/Asistente/monstruos';
+import { svgMonstruo, usarMomento } from '@/Components/Asistente/monstruos';
 
 // Un monstruito del Asistente (2026-12-04). `animacion`: '' | 'flota' | 'brinca'.
 const props = defineProps({
@@ -10,8 +10,14 @@ const props = defineProps({
     animacion: { type: String, default: '' },
 });
 
+// En festividades lleva gorro (Santa, sombrero, flor…).
+const { temporada } = usarMomento();
+
 // SVG propio de monstruos.js (nunca texto de usuarios): seguro para v-html.
-const dibujo = computed(() => svgMonstruo(props.nombre, props.accesorio));
+const dibujo = computed(() => {
+    void temporada.value; // se vuelve a dibujar si cambia la festividad
+    return svgMonstruo(props.nombre, props.accesorio);
+});
 </script>
 
 <template>
@@ -54,6 +60,14 @@ const dibujo = computed(() => svgMonstruo(props.nombre, props.accesorio));
     animation: monstruo-confeti 1.2s ease-in-out infinite alternate;
     transform-box: fill-box;
     transform-origin: center;
+}
+.monstruo .latido {
+    animation: monstruo-latido 0.8s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+}
+@keyframes monstruo-latido {
+    30% { transform: scale(1.25); }
 }
 @keyframes monstruo-flota {
     50% { transform: translateY(-5px); }

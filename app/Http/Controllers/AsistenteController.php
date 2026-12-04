@@ -38,7 +38,7 @@ class AsistenteController extends Controller
     {
         $conversacion = $this->propia($request, $id);
         // Imágenes de toda la conversación en una sola consulta (se firman de nuevo: vencen).
-        $cargados = $adjuntos->cargar($conversacion->mensajes->pluck('creativos')->filter()->flatten()->all());
+        $cargados = $adjuntos->cargar($conversacion->mensajes->flatMap(fn (AsistenteMensaje $m) => AdjuntosCreativos::ids($m->creativos))->all());
 
         return response()->json([
             'id' => $conversacion->id,

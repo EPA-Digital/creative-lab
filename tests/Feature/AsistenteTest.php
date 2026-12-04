@@ -250,13 +250,27 @@ it('muestra con su imagen los creativos que menciona la respuesta', function () 
     $conv = AsistenteConversacion::where('user_id', $this->cliente->id)->latest('id')->first();
     $mensaje = $conv->mensajes()->where('rol', 'assistant')->sole();
     $barato = Creativo::where('ad_id', '3')->value('id');
-    expect($mensaje->creativos)->toHaveCount(2)->and($mensaje->creativos[0])->toBe($barato);
+    expect($mensaje->creativos)->toHaveCount(2)->and($mensaje->creativos[0]['id'])->toBe($barato);
 
     // Al reabrir la conversación vuelven con su imagen.
     $this->actingAs($this->cliente)->getJson("/tada/pais/mexico/asistente/conversaciones/{$conv->id}")
         ->assertJsonPath('mensajes.1.creativos.0.arte', 'BARATO')
         ->assertJsonPath('mensajes.1.creativos.0.imagen', 'https://cdn.example.com/barato.jpg')
-        ->assertJsonPath('mensajes.1.creativos.1.arte', 'CHIELERA');
+        ->assertJsonPath('mensajes.1.creativos.1.arte', 'CHIELERA')
+        // Con las métricas con que respondió la consulta.
+        ->assertJsonPath('mensajes.1.creativos.0.metricas.gasto', fn ($v) => is_numeric($v));
+});
+
+it('guarda las métricas principales de cada creativo adjunto', function () {
+    $candidatos = AdjuntosCreativos::candidatos(['creativos' => [
+        ['id' => 7, 'arte' => 'BARATO', 'gasto' => 442.46, 'nc' => 87, 'cac' => 5.09, 'ctr' => 0.22, 'cpm' => 3.1, 'plataforma' => 'tiktok', 'ordenes' => null],
+    ]]);
+    $guardados = AdjuntosCreativos::paraGuardar($candidatos, [7]);
+
+    expect($guardados)->toBe([['id' => 7, 'metricas' => ['gasto' => 442.46, 'nc' => 87, 'cac' => 5.09, 'ctr' => 0.22]]])
+        // Los mensajes viejos solo guardaban IDs: siguen abriendo.
+        ->and(AdjuntosCreativos::ids([7, ['id' => 8, 'metricas' => []]]))->toBe([7, 8])
+        ->and(AdjuntosCreativos::enOrden([7], [7 => ['id' => 7, 'arte' => 'BARATO']]))->toBe([['id' => 7, 'arte' => 'BARATO', 'metricas' => []]]);
 });
 
 it('solo adjunta los creativos que la respuesta nombra', function () {

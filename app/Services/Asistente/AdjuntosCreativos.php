@@ -16,21 +16,29 @@ class AdjuntosCreativos
 {
     private const MAXIMO = 8;
 
+    /** Métricas que se muestran en la tarjeta (las que traiga la consulta). */
+    private const METRICAS = ['gasto', 'nc', 'ordenes', 'cac', 'cpo', 'installs', 'cpi', 'ctr'];
+
     private const FUNNEL = ['AWA' => 'Awareness', 'CON' => 'Consideration', 'CONS' => 'Consideration', 'CNV' => 'Conversion', 'LOY' => 'Loyalty'];
 
     public function __construct(private readonly ImagenFirmadaService $imagenes) {}
 
     /**
-     * Creativos (id + arte) dentro del resultado de una consulta.
+     * Creativos (id + arte + sus métricas principales) dentro del
+     * resultado de una consulta.
      *
-     * @return list<array{id: int, arte: string}>
+     * @return list<array{id: int, arte: string, metricas?: array<string, float|int>}>
      */
     public static function candidatos(array $salida): array
     {
         $encontrados = [];
         $recorrer = function (array $nodo) use (&$recorrer, &$encontrados) {
             if (isset($nodo['id'], $nodo['arte']) && is_numeric($nodo['id']) && is_string($nodo['arte'])) {
-                $encontrados[] = ['id' => (int) $nodo['id'], 'arte' => $nodo['arte']];
+                $metricas = array_filter(
+                    array_intersect_key($nodo, array_flip(self::METRICAS)),
+                    fn ($v) => is_int($v) || is_float($v),
+                );
+                $encontrados[] = ['id' => (int) $nodo['id'], 'arte' => $nodo['arte'], 'metricas' => $metricas];
             }
             foreach ($nodo as $hijo) {
                 if (is_array($hijo)) {
@@ -66,6 +74,37 @@ class AdjuntosCreativos
     }
 
     /**
+     * Lo que se guarda en el mensaje: el ID y las métricas con que lo
+     * respondió la consulta (del periodo que se preguntó).
+     *
+     * @param  list<array{id: int, arte: string, metricas?: array}>  $candidatos
+     * @param  list<int>  $ids
+     * @return list<array{id: int, metricas: array}>
+     */
+    public static function paraGuardar(array $candidatos, array $ids): array
+    {
+        $metricas = [];
+        foreach ($candidatos as $c) {
+            // Si varias consultas traen al creativo, gana la que trae más cifras.
+            if (count($c['metricas'] ?? []) > count($metricas[$c['id']] ?? [])) {
+                $metricas[$c['id']] = $c['metricas'];
+            }
+        }
+
+        return array_map(fn (int $id) => ['id' => $id, 'metricas' => $metricas[$id] ?? []], $ids);
+    }
+
+    /**
+     * IDs de lo guardado en un mensaje (antes se guardaban solo los IDs).
+     *
+     * @return list<int>
+     */
+    public static function ids(?array $guardados): array
+    {
+        return array_map(fn ($g) => (int) (is_array($g) ? $g['id'] : $g), $guardados ?? []);
+    }
+
+    /**
      * Datos para mostrar (imagen firmada incluida), por ID. Los que ya no
      * existen o son de otra cuenta se omiten.
      *
@@ -92,12 +131,20 @@ class AdjuntosCreativos
     }
 
     /**
-     * @param  list<int>|null  $ids
+     * @param  list<int|array{id: int, metricas?: array}>|null  $guardados
      * @param  array<int, array<string, mixed>>  $cargados
      * @return list<array<string, mixed>>
      */
-    public static function enOrden(?array $ids, array $cargados): array
+    public static function enOrden(?array $guardados, array $cargados): array
     {
-        return array_values(array_filter(array_map(fn ($id) => $cargados[$id] ?? null, $ids ?? [])));
+        $salida = [];
+        foreach ($guardados ?? [] as $g) {
+            $id = (int) (is_array($g) ? $g['id'] : $g);
+            if (isset($cargados[$id])) {
+                $salida[] = $cargados[$id] + ['metricas' => is_array($g) ? ($g['metricas'] ?? []) : []];
+            }
+        }
+
+        return $salida;
     }
 }
