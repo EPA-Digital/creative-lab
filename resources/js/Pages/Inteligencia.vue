@@ -3,6 +3,7 @@ import { nombrePais } from '@/rutas';
 import { ref, computed } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import { useFiltroTipoCampania } from '@/tiposCampania';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import SeleccionCard from '@/Components/Inteligencia/SeleccionCard.vue';
@@ -187,6 +188,7 @@ const promediosDelAbierto = computed(() => promediosDeGrupo(creativoAbierto.valu
                             Por creativos: elige 2 para un cara a cara, o hasta 4. Por grupos: compara búsquedas de distintos
                             meses (ej. "corona" de agosto contra "corona" de octubre), cada una contra el benchmark de su mes.
                         </InfoTip>
+                        <BotonAyuda />
                     </h1>
                 </div>
                 <div class="modo-toggle" role="group" aria-label="Comparar por">
@@ -199,7 +201,7 @@ const promediosDelAbierto = computed(() => promediosDeGrupo(creativoAbierto.valu
 
             <template v-else-if="!comparando">
 
-                <div class="resumen-filtros">
+                <div class="resumen-filtros" data-tour="intel-filtros">
                     <FiltroDropdown label="Mes" :modelValue="mes" :options="mesOptions" @update:modelValue="cambiarMes" />
                     <FiltroDropdown v-if="filtroTipoCampania.visible.value" label="Tipo de campaña" v-model="tipoCampaniaSeleccionado" :options="filtroTipoCampania.opciones.value" :counts="filtroTipoCampania.counts.value" />
                     <FiltroDropdown label="Plataforma" v-model="plataformaSeleccionada" :options="PLATAFORMA_OPCIONES" :counts="plataformaCounts" />
@@ -225,7 +227,7 @@ const promediosDelAbierto = computed(() => promediosDeGrupo(creativoAbierto.valu
                     </button>
                 </div>
 
-                <section class="section seleccion-grid">
+                <section class="section seleccion-grid" data-tour="intel-seleccion">
                     <SeleccionCard
                         v-for="creativo in creativosFiltrados"
                         :key="creativo.id"

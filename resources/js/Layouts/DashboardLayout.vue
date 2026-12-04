@@ -204,6 +204,7 @@ const ICONOS = {
     upload: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M20 15v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4"/></svg>',
     cuentas: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/></svg>',
     usuarios: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    ayuda: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>',
     salir: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>',
 };
 
@@ -237,7 +238,17 @@ function alternarPanel() {
     } catch { /* localStorage no disponible */ }
 }
 
+// Tour guiado (2026-12-07): el motor vive en app.js y pide cosas por eventos.
+function alEventoTour(e) {
+    if (e.detail?.accion === 'expandir-menu' && contraido.value) contraido.value = false;
+}
+function repetirTour() {
+    menuUsuario.value = false;
+    window.dispatchEvent(new CustomEvent('tada-tour-iniciar'));
+}
+
 onMounted(() => {
+    window.addEventListener('tada-tour', alEventoTour);
     iniciarPresencia(usePage().props.auth?.inactividad_min);
     document.addEventListener('click', alClicFuera);
     document.addEventListener('keydown', alTeclear);
@@ -247,6 +258,7 @@ onMounted(() => {
     } catch { /* localStorage no disponible */ }
 });
 onBeforeUnmount(() => {
+    window.removeEventListener('tada-tour', alEventoTour);
     document.removeEventListener('click', alClicFuera);
     document.removeEventListener('keydown', alTeclear);
 });
@@ -269,6 +281,7 @@ onBeforeUnmount(() => {
                 <button
                     type="button"
                     class="selector-btn"
+                    data-tour="cuenta"
                     :class="{ abierto: selectorAbierto }"
                     aria-haspopup="listbox"
                     :aria-expanded="selectorAbierto"
@@ -330,7 +343,7 @@ onBeforeUnmount(() => {
             <!-- Solo esta parte hace scroll: el panel no, para que el selector
                  de cuenta pueda salirse de él sin recortarse. -->
             <div class="panel-scroll">
-            <div v-if="paisesCuenta.length > 1" class="panel-paises">
+            <div v-if="paisesCuenta.length > 1" class="panel-paises" data-tour="paises">
                 <Link
                     v-for="p in paisesCuenta"
                     :key="p.id"
@@ -341,7 +354,7 @@ onBeforeUnmount(() => {
                 >{{ p.codigo }}</Link>
             </div>
 
-            <nav class="arbol" aria-label="Secciones">
+            <nav class="arbol" aria-label="Secciones" data-tour="menu">
                 <div v-for="rama in ARBOL" :key="rama.id" class="rama" :class="{ abierta: estaAbierta(rama), 'con-activa': tieneActiva(rama) }">
                     <button type="button" class="rama-cabeza" :aria-expanded="estaAbierta(rama)" :title="rama.label" @click="alternarRama(rama)">
                         <span class="nav-icono" v-html="ICONOS[rama.icono]" />
@@ -363,7 +376,7 @@ onBeforeUnmount(() => {
                 </div>
             </nav>
 
-            <div v-if="esEpa" class="panel-seccion panel-admin">
+            <div v-if="esEpa" class="panel-seccion panel-admin" data-tour="admin">
                 <span class="panel-seccion-titulo mono">Administración</span>
                 <Link href="/cuentas" class="nav-item" :class="{ activo: vistaActiva === 'cuentas' }" title="Cuentas">
                     <span class="nav-icono" v-html="ICONOS.cuentas" />
@@ -382,10 +395,13 @@ onBeforeUnmount(() => {
 
             </div>
 
-            <div class="usuario-zona">
+            <div class="usuario-zona" data-tour="perfil">
                 <div v-if="menuUsuario" class="usuario-menu" role="menu">
                     <button type="button" role="menuitem" class="usuario-menu-item" @click="abrirPerfil">
                         <span v-html="ICONOS.usuario" />Editar perfil
+                    </button>
+                    <button type="button" role="menuitem" class="usuario-menu-item" @click="repetirTour">
+                        <span v-html="ICONOS.ayuda" />Repetir tour
                     </button>
                     <button type="button" role="menuitem" class="usuario-menu-item" @click="alternarTema">
                         <span v-html="modoClaro ? ICONOS.luna : ICONOS.sol" />{{ modoClaro ? 'Tema oscuro' : 'Tema claro' }}

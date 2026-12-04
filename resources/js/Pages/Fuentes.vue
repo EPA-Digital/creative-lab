@@ -4,6 +4,7 @@ import { ref, computed, reactive, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import InfoTip from '@/Components/InfoTip.vue';
 import { mensajeDeError, notificar } from '@/avisos';
 
@@ -380,10 +381,10 @@ function mover(paso) {
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">Fuentes</h1>
+                        <h1 class="title">Fuentes <BotonAyuda /></h1>
                         <p class="subtitle">Venta real por canal: el total del negocio se reparte con el mix de AppsFlyer, y de ahí a los anuncios.</p>
                     </div>
-                    <div v-if="periodos.length" class="periodo-controles">
+                    <div v-if="periodos.length" class="periodo-controles" data-tour="fuentes-periodo">
                         <div class="segmentado" role="group" aria-label="Vista">
                             <button type="button" :class="{ activo: vista === 'mes' }" @click="vista = 'mes'">Mensual</button>
                             <button type="button" :class="{ activo: vista === 'semana' }" @click="vista = 'semana'">Semanal</button>
@@ -419,7 +420,7 @@ function mover(paso) {
                     </div>
 
                     <!-- Captura de venta real -->
-                    <section class="panel captura">
+                    <section class="panel captura" data-tour="fuentes-venta-real">
                         <div class="captura-header">
                             <div>
                                 <h2 class="section-title"><span class="origen-badge manual mono">Manual</span> Venta real · {{ vista === 'mes' ? 'mensual' : 'semanal' }}</h2>
@@ -459,7 +460,7 @@ function mover(paso) {
                     </section>
 
                     <!-- KPIs -->
-                    <div class="kpis">
+                    <div class="kpis" data-tour="fuentes-kpis">
                         <article v-for="k in kpis" :key="k.label" class="kpi panel">
                             <header class="kpi-top">
                                 <span class="kpi-label mono">{{ k.label }}</span>
@@ -482,7 +483,7 @@ function mover(paso) {
                     </div>
 
                     <!-- Resumen por periodo (tipo fuentes.2026), en pestañas -->
-                    <section class="panel bloque">
+                    <section class="panel bloque" data-tour="fuentes-resumen">
                         <div class="bloque-header">
                             <div>
                                 <h2 class="section-title">{{ vista === 'mes' ? 'Resumen mensual' : 'Resumen semanal' }}</h2>

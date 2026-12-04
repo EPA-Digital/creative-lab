@@ -4,6 +4,7 @@ import { ref, computed, reactive } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import InfoTip from '@/Components/InfoTip.vue';
 import { confirmar, mensajeDeError, notificar } from '@/avisos';
@@ -227,10 +228,10 @@ async function importar(e) {
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">Optimizaciones</h1>
+                        <h1 class="title">Optimizaciones <BotonAyuda /></h1>
                         <p class="subtitle">Todo lo que se hace en las plataformas: creación, pautas, ajustes de dinero o de anuncios y apagados. Se ven también en el histórico de Control de gasto.</p>
                     </div>
-                    <div class="acciones">
+                    <div class="acciones" data-tour="opti-sync">
                         <label class="modal-copy-btn subir" :class="{ deshabilitado: subiendo }">
                             {{ subiendo ? 'Importando…' : 'Importar de la hoja' }}
                             <input ref="archivo" type="file" accept=".csv,text/csv" :disabled="subiendo" @change="importar" />
@@ -243,11 +244,11 @@ async function importar(e) {
                         <button type="button" class="modal-copy-btn" :disabled="sincronizando" title="Trae los cambios de Meta y TikTok (también corre solo cada mañana)" @click="sincronizar">
                             {{ sincronizando ? 'Sincronizando…' : 'Sincronizar Meta y TikTok' }}
                         </button>
-                        <button type="button" class="btn-primary" @click="abrir()">Nueva optimización</button>
+                        <button type="button" class="btn-primary" data-tour="opti-nueva" @click="abrir()">Nueva optimización</button>
                     </div>
                 </header>
 
-                <div class="resumen-filtros">
+                <div class="resumen-filtros" data-tour="opti-filtros">
                     <FiltroDropdown label="Mes" :model-value="mes" :options="MES_OPCIONES" @update:model-value="cambiarMes" />
                     <FiltroDropdown label="Medio" v-model="filtroMedio" :options="MEDIO_OPCIONES" />
                     <FiltroDropdown label="Tipo" v-model="filtroTipo" :options="TIPO_OPCIONES" />

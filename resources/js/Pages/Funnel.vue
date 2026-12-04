@@ -3,6 +3,7 @@ import { nombrePais } from '@/rutas';
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 
 // Funnel de conversión (2026-11-17, pedido explícito) -- réplica de las
@@ -307,7 +308,7 @@ const fechaLarga = (s) => (s ? `${+s.slice(8, 10)} ${MESES[+s.slice(5, 7) - 1]} 
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">Funnel de conversión</h1>
+                        <h1 class="title">Funnel de conversión <BotonAyuda /></h1>
                         <p class="subtitle">
                             Los eventos de la app etapa por etapa, de Installs a Total Order, con sus tasas de conversión.
                             Sale de AF data<template v-if="ultimoDia"> (hasta el {{ fechaLarga(ultimoDia) }})</template>.
@@ -320,7 +321,7 @@ const fechaLarga = (s) => (s ? `${+s.slice(8, 10)} ${MESES[+s.slice(5, 7) - 1]} 
                 </p>
 
                 <template v-else>
-                    <div class="resumen-filtros">
+                    <div class="resumen-filtros" data-tour="funnel-filtros">
                         <FiltroDropdown label="Segmento" v-model="segmento" :options="SEGMENTOS" />
                         <div class="periodo">
                             <span class="periodo-label mono">Ver por</span>
@@ -346,7 +347,7 @@ const fechaLarga = (s) => (s ? `${+s.slice(8, 10)} ${MESES[+s.slice(5, 7) - 1]} 
 
                     <template v-else>
 
-                        <section class="kpis">
+                        <section class="kpis" data-tour="funnel-kpis">
                             <div v-for="k in KPIS" :key="k" class="kpi">
                                 <span class="kpi-label" :title="TASA[k]?.ayuda">{{ etiqueta(k) }}</span>
                                 <span class="kpi-value">{{ fmt(k, series[k][sel]) }}</span>
@@ -360,7 +361,7 @@ const fechaLarga = (s) => (s ? `${+s.slice(8, 10)} ${MESES[+s.slice(5, 7) - 1]} 
                             </div>
                         </section>
 
-                        <section v-for="t in TABLAS" :key="t.id" class="import-panel panel">
+                        <section v-for="t in TABLAS" :key="t.id" class="import-panel panel" :data-tour="t.id === 'eventos' ? 'funnel-tabla' : null">
                             <h2>{{ t.titulo }}</h2>
                             <div :ref="(el) => (t.ref.value = el)" class="tabla-scroll">
                                 <table class="tabla">

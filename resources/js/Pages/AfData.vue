@@ -4,6 +4,7 @@ import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import InfoTip from '@/Components/InfoTip.vue';
 import { formatNumeroExacto } from '@/motor';
@@ -187,12 +188,12 @@ const CLASE_FUENTE = { 'TADA PERFORMANCE': 'f-paid', BI: 'f-bi', CRM: 'f-crm', O
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">AF data</h1>
+                        <h1 class="title">AF data <BotonAyuda /></h1>
                         <p class="subtitle">
                             Datos de AppsFlyer por día, media source y campaña, ya limpios y clasificados por canal.
                         </p>
                     </div>
-                    <div v-if="tieneReglas" class="header-acciones">
+                    <div v-if="tieneReglas" class="header-acciones" data-tour="af-subir">
                         <label class="btn-primary subir" :class="{ deshabilitado: subiendo }">
                             {{ subiendo ? 'Importando…' : 'Importar CSV de AppsFlyer' }}
                             <input ref="archivo" type="file" accept=".csv,text/csv" :disabled="subiendo" @change="importar" />
@@ -210,7 +211,7 @@ const CLASE_FUENTE = { 'TADA PERFORMANCE': 'f-paid', BI: 'f-bi', CRM: 'f-crm', O
                 <p v-else-if="!meses.length" class="empty-note">Todavía no hay datos. Sube el CSV del pivot de AppsFlyer para empezar.</p>
 
                 <template v-else>
-                    <div class="resumen-filtros filtros">
+                    <div class="resumen-filtros filtros" data-tour="af-filtros">
                         <FiltroDropdown label="Mes" :model-value="mes" :options="mesOpciones" @update:model-value="cambiarMes" />
                         <FiltroDropdown v-model="filtroFuente" label="Fuente final" :options="fuenteOpciones" />
                         <FiltroDropdown v-model="filtroCanal" label="Canal" :options="canalOpciones" />
@@ -221,7 +222,7 @@ const CLASE_FUENTE = { 'TADA PERFORMANCE': 'f-paid', BI: 'f-bi', CRM: 'f-crm', O
                         </div>
                     </div>
 
-                    <section class="section">
+                    <section class="section" data-tour="af-por-canal">
                         <div class="section-header">
                             <div class="section-header-titulo">
                                 <h2 class="section-title">Por canal</h2>
@@ -271,7 +272,7 @@ const CLASE_FUENTE = { 'TADA PERFORMANCE': 'f-paid', BI: 'f-bi', CRM: 'f-crm', O
                         </div>
                     </section>
 
-                    <section class="section">
+                    <section class="section" data-tour="af-detalle">
                         <div class="section-header">
                             <div class="section-header-titulo">
                                 <h2 class="section-title">Detalle</h2>

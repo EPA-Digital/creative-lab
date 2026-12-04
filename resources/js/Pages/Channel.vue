@@ -4,6 +4,7 @@ import AvisoCostosApi from '@/Components/AvisoCostosApi.vue';
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 
 // Channel (2026-11-17, pedido explícito) -- réplica de channel.monthly.2026 y
@@ -196,7 +197,7 @@ const esActual = (per) => {
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">Channel</h1>
+                        <h1 class="title">Channel <BotonAyuda /></h1>
                         <p class="subtitle">
                             Installs, New Customer, Orders y OR por canal, {{ anio }} contra {{ anterior }}.
                             El año en curso sale de AF data por media source<template v-if="hasta"> (hasta el {{ fechaLarga(hasta) }})</template>.
@@ -205,7 +206,7 @@ const esActual = (per) => {
                     </div>
                 </header>
 
-                <div class="resumen-filtros">
+                <div class="resumen-filtros" data-tour="channel-filtros">
                     <div class="periodo">
                         <span class="periodo-label mono">Ver por</span>
                         <div class="periodo-toggle" role="group" aria-label="Ver por">
@@ -226,7 +227,7 @@ const esActual = (per) => {
 
                 <p v-if="!hayDatos" class="empty-note">Todavía no hay datos de canales para este país.</p>
 
-                <section v-for="(t, ti) in tablas" v-else :key="t.key" class="import-panel panel">
+                <section v-for="(t, ti) in tablas" v-else :key="t.key" class="import-panel panel" :data-tour="ti === 0 ? 'channel-tabla' : null">
                     <h2>{{ t.titulo }}<small v-if="t.ayuda" class="mono">{{ t.ayuda }}</small></h2>
                     <div :ref="(el) => (scrolls[ti] = el)" class="tabla-scroll" :class="{ alta: gran !== 'mes' }">
                         <table class="tabla">

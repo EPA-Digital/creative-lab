@@ -63,6 +63,7 @@ onUnmounted(() => {
             <CreativeCard
                 v-for="(c, i) in creativos"
                 :key="c.id"
+                :data-tour="i === 0 ? 'cr-card' : null"
                 :creativo="c"
                 :rank="i + 1"
                 :estrella-override="estrellaOverride ? estrellaOverride(c) : null"

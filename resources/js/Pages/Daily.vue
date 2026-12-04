@@ -5,6 +5,7 @@ import { ref, computed, reactive, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import CeldaEditable from '@/Components/Daily/CeldaEditable.vue';
 import { confirmar, mensajeDeError, notificar } from '@/avisos';
@@ -288,7 +289,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <div class="titulo-fila">
-                            <h1 class="title">Daily</h1>
+                            <h1 class="title">Daily <BotonAyuda /></h1>
                             <span v-if="variosTipos" class="tipo-marca mono" :class="tipo">{{ nombreTipo }}</span>
                             <div v-if="variosTipos" class="periodo-toggle tipos" role="group" aria-label="Daily">
                                 <button v-for="t in tipos" :key="t.key" type="button" :class="{ activo: tipo === t.key }" @click="cambiarTipo(t.key)">{{ t.label }}</button>
@@ -305,12 +306,12 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                     </div>
                     <div class="header-derecha">
                         <span v-if="guardando" class="guardando mono">Guardando…</span>
-                        <FiltroDropdown label="Mes" :model-value="mes" :options="MES_OPCIONES" @update:model-value="cambiarMes" />
+                        <FiltroDropdown label="Mes" :model-value="mes" :options="MES_OPCIONES" data-tour="daily-mes" @update:model-value="cambiarMes" />
                     </div>
                 </header>
 
                 <!-- Mes sin planeación -->
-                <section v-if="!plan" class="import-panel vacio">
+                <section v-if="!plan" class="import-panel vacio" data-tour="daily-sin-plan">
                     <h2>{{ etiquetaMes(mes) }} todavía no tiene planeación</h2>
                     <p class="hint">Elige cómo empezar. Después puedes agregar, quitar o pausar campañas y ajustar budgets.</p>
                     <div class="opciones-inicio">
@@ -356,7 +357,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                     </p>
 
                     <!-- Pacing -->
-                    <section class="kpis">
+                    <section class="kpis" data-tour="daily-kpis">
                         <div class="kpi">
                             <span class="kpi-label">Presupuesto</span>
                             <span class="kpi-value">{{ dinero(totalGeneral.budget) }}</span>
@@ -380,7 +381,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                     </section>
 
                     <!-- Metas -->
-                    <section class="metas">
+                    <section class="metas" data-tour="daily-metas">
                         <div v-for="m in METAS" :key="m.campo" class="meta">
                             <div class="meta-cabeza">
                                 <span class="kpi-label">{{ m.label }}</span>
@@ -403,7 +404,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                     </section>
 
                     <!-- Resumen en vistas con flechas: control, medios, región -->
-                    <section class="import-panel panel carrusel">
+                    <section class="import-panel panel carrusel" data-tour="daily-control">
                         <div class="carrusel-cabeza">
                             <button type="button" class="paso" aria-label="Vista anterior" @click="moverVista(-1)">‹</button>
                             <div class="carrusel-titulo">
@@ -504,7 +505,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
 
                     <!-- Campañas -->
                     <section class="import-panel panel">
-                        <div class="tabla-cabeza">
+                        <div class="tabla-cabeza" data-tour="daily-campanias">
                             <h2>Campañas <span class="mono cuenta">{{ visibles.length }} de {{ campanias.length }}</span></h2>
                             <div class="tabla-acciones">
                                 <div class="periodo-toggle" role="group" aria-label="Vista de la tabla">
@@ -512,7 +513,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                                     <button type="button" :class="{ activo: vistaTabla === 'ajustes' }" @click="vistaTabla = 'ajustes'">Ajustes por día</button>
                                 </div>
                                 <label v-if="vistaTabla === 'pacing'" class="ver-mas"><input v-model="masMetricas" type="checkbox" /> Más métricas</label>
-                                <button type="button" class="btn-primary" @click="abrirAgregar()">Agregar campaña</button>
+                                <button type="button" class="btn-primary" data-tour="daily-agregar" @click="abrirAgregar()">Agregar campaña</button>
                             </div>
                         </div>
                         <div class="resumen-filtros filtros">

@@ -5,6 +5,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import TipoCuentaToggle from '@/Components/Creativo/TipoCuentaToggle.vue';
 import ConciliacionImportacion from '@/Components/ConciliacionImportacion.vue';
 import DatosMensuales from '@/Components/DatosMensuales.vue';
@@ -626,7 +627,7 @@ onMounted(() => cargarResumen());
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">Cargar datos</h1>
+                        <h1 class="title">Cargar datos <BotonAyuda /></h1>
                     </div>
                 </header>
 
@@ -643,7 +644,7 @@ onMounted(() => cargarResumen());
                         </InfoTip>
                     </h2>
 
-                    <div class="tab-row">
+                    <div class="tab-row" data-tour="carga-tabs">
                         <button type="button" class="tab-btn" :class="{ active: tab === 'api' }" @click="tab = 'api'">
                             Por API
                         </button>
@@ -654,7 +655,7 @@ onMounted(() => cargarResumen());
 
                     <template v-if="tab === 'api'">
 
-                        <div class="date-range-row">
+                        <div class="date-range-row" data-tour="carga-rango">
                             <div class="date-field">
                                 <label for="apiMesInput" class="label-con-info">
                                     Mes
@@ -672,7 +673,7 @@ onMounted(() => cargarResumen());
                             </span>
                         </div>
 
-                        <div class="import-grid">
+                        <div class="import-grid" data-tour="carga-venta-real">
                             <div class="import-col">
                                 <label for="apiNcTotalRealMetaInput" class="label-con-info">
                                     Venta real — Meta
@@ -694,7 +695,7 @@ onMounted(() => cargarResumen());
                         </div>
 
                         <div class="import-actions">
-                            <button type="button" class="btn-primary" :disabled="!apiMes || apiMesBloqueado || apiTotalesInvalidos || apiImportando || enPausa" @click="importarApi">
+                            <button type="button" class="btn-primary" data-tour="carga-importar" :disabled="!apiMes || apiMesBloqueado || apiTotalesInvalidos || apiImportando || enPausa" @click="importarApi">
                                 {{ apiImportando ? 'Importando…' : 'Importar' }}
                             </button>
                             <span class="import-status">
@@ -735,7 +736,7 @@ onMounted(() => cargarResumen());
 
                     <template v-else>
 
-                    <div class="date-range-row">
+                    <div class="date-range-row" data-tour="carga-rango">
                         <div class="date-field">
                             <label for="desdeInput" class="label-con-info">
                                 Desde
@@ -777,7 +778,7 @@ onMounted(() => cargarResumen());
                                     Counter - First Order (sum) · Activity - Event Counter - Order Submitted (sum).
                                 </InfoTip>
                             </label>
-                            <label for="csvInput" class="file-select-btn">
+                            <label for="csvInput" class="file-select-btn" data-tour="carga-archivo">
                                 {{ nombreArchivo ? 'Seleccionar otro archivo' : 'Seleccionar archivo' }}
                             </label>
                             <input
@@ -802,7 +803,7 @@ onMounted(() => cargarResumen());
                                 esos anuncios no se van a importar. Un superadmin las agrega en Ajustes → Cuentas publicitarias.
                             </span>
                         </div>
-                        <div class="import-col">
+                        <div class="import-col" data-tour="carga-venta-real">
                             <label for="ncTotalRealMetaInput" class="label-con-info">
                                 Venta real — Meta
                                 <InfoTip etiqueta="Sobre la venta real">NC y órdenes REALES del negocio para este rango (no los de AppsFlyer): se reparten entre los anuncios de Meta según su participación en AppsFlyer. CAC/CPO salen de acá, nunca del crudo de AppsFlyer.</InfoTip>
@@ -826,6 +827,7 @@ onMounted(() => cargarResumen());
                         <button
                             type="button"
                             class="btn-primary"
+                            data-tour="carga-importar"
                             :disabled="!token || !!rangoError || csvTotalesInvalidos || importando || enPausa"
                             @click="importar"
                         >
@@ -878,7 +880,7 @@ onMounted(() => cargarResumen());
                             filtrar, ordenar (clic en la columna) y descargar en CSV para abrir en Excel.
                         </InfoTip>
                     </h2>
-                    <DatosMensuales ref="datosMensuales" :pais="pais" :puede-eliminar="puedeEliminarMes" @actualizar="actualizarMes" />
+                    <DatosMensuales ref="datosMensuales" data-tour="carga-mensual" :pais="pais" :puede-eliminar="puedeEliminarMes" @actualizar="actualizarMes" />
                 </section>
 
                 <section class="resumen-comparacion">

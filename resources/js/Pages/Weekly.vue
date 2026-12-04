@@ -5,6 +5,7 @@ import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import { FUNNEL_LABELS, FUNNEL_COLOR_VAR } from '@/motor.js';
 
@@ -295,7 +296,7 @@ const fechaLarga = (f) => `${+f.slice(8, 10)} de ${MESES[+f.slice(5, 7) - 1].toL
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">Weekly</h1>
+                        <h1 class="title">Weekly <BotonAyuda /></h1>
                         <p class="subtitle">
                             Cómo vamos en Paid cada semana y cada mes, y por funnel con el indicador de cada etapa y qué tanto lo explica el gasto (R²).
                             <template v-if="props.corte">Datos al {{ fechaLarga(props.corte) }} (último día con data.medios y AF data).</template>
@@ -305,7 +306,7 @@ const fechaLarga = (f) => `${+f.slice(8, 10)} de ${MESES[+f.slice(5, 7) - 1].toL
                     <button type="button" class="modal-copy-btn" @click="abrirEdicion">Tipos de campaña</button>
                 </header>
 
-                <div class="resumen-filtros">
+                <div class="resumen-filtros" data-tour="weekly-filtros">
                     <FiltroDropdown v-if="ANIO_OPCIONES.length > 1" v-model="anioSel" label="Año" :options="ANIO_OPCIONES" />
                     <FiltroDropdown v-model="mes" label="Mes" :options="MES_OPCIONES" />
                     <FiltroDropdown v-model="semana" label="Semana" :options="SEMANA_OPCIONES" />
@@ -320,7 +321,7 @@ const fechaLarga = (f) => `${+f.slice(8, 10)} de ${MESES[+f.slice(5, 7) - 1].toL
                             <h2>{{ MESES[mes - 1] }} {{ anio }}<small v-if="rangoMes.parcial" class="mono">al {{ fechaLarga(rangoMes.fin) }}</small></h2>
                             <span v-if="kpisMesAnterior" class="hint-chico">% contra los mismos días de {{ MESES[mes - 2].toLowerCase() }}</span>
                         </div>
-                        <div v-if="kpisMes" class="kpis">
+                        <div v-if="kpisMes" class="kpis" data-tour="weekly-kpis">
                             <div v-for="k in KPIS" :key="k.key" class="kpi" :title="k.ayuda">
                                 <span class="kpi-label">{{ k.label }}</span>
                                 <span class="kpi-value">{{ kpisMes[k.key] == null ? '–' : k.fmt(kpisMes[k.key]) }}</span>
@@ -331,7 +332,7 @@ const fechaLarga = (f) => `${+f.slice(8, 10)} de ${MESES[+f.slice(5, 7) - 1].toL
                     </section>
 
                     <!-- Por funnel: campañas de todos los medios de cada etapa -->
-                    <div class="funnel-barra">
+                    <div class="funnel-barra" data-tour="weekly-funnel">
                         <h2 class="seccion">Por funnel</h2>
                         <div class="periodo-toggle" role="group" aria-label="Qué tablas ver">
                             <button v-for="v in VISTAS_TABLA" :key="v.key" type="button" :class="{ activo: vistaTabla === v.key }" @click="vistaTabla = v.key">{{ v.label }}</button>

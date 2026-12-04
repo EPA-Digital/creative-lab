@@ -2752,3 +2752,9 @@ button.video-play-overlay:disabled {
         height: 26px;
     }
 }
+
+/* Tour guiado (2026-12-07): en el paso "Cada campaña" el lápiz de las
+   primeras filas de la tabla del Daily se ve sin pasar el mouse. */
+html.tour-forzar-lapiz .tabla.pacing tbody tr:nth-child(-n + 3) .lapiz {
+    opacity: 1;
+}

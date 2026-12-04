@@ -4,6 +4,7 @@ import AvisoCostosApi from '@/Components/AvisoCostosApi.vue';
 import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 
 // Diario medio / Diario campaña (2026-11-18, pedido explícito) -- réplica de
@@ -108,7 +109,7 @@ const despuesDeHasta = (fecha) => !!props.hasta && fecha > props.hasta;
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">{{ esMedio ? 'Diario medio' : 'Diario campaña' }}</h1>
+                        <h1 class="title">{{ esMedio ? 'Diario medio' : 'Diario campaña' }} <BotonAyuda /></h1>
                         <p class="subtitle">
                             Por día, la inversión, impresiones y clics de data.medios con los installs, NC y purchase de AF data
                             {{ esMedio ? 'por medio' : 'por campaña' }}<template v-if="hasta"> (datos hasta el {{ fechaLarga(hasta) }})</template>.
@@ -123,8 +124,8 @@ const despuesDeHasta = (fecha) => !!props.hasta && fecha > props.hasta;
 
                 <template v-else>
                     <div class="resumen-filtros">
-                        <FiltroDropdown label="Mes" :model-value="mes" :options="MES_OPCIONES" @update:model-value="cambiarMes" />
-                        <div v-if="esMedio" class="periodo">
+                        <FiltroDropdown label="Mes" :model-value="mes" :options="MES_OPCIONES" data-tour="diario-mes" @update:model-value="cambiarMes" />
+                        <div v-if="esMedio" class="periodo" data-tour="diario-medios">
                             <span class="periodo-label mono">Medio</span>
                             <div class="chips" role="group" aria-label="Medio">
                                 <button
@@ -141,7 +142,7 @@ const despuesDeHasta = (fecha) => !!props.hasta && fecha > props.hasta;
                             </div>
                         </div>
                         <template v-else>
-                            <FiltroDropdown label="Medio" v-model="filtroMedio" :options="FILTRO_MEDIO" />
+                            <FiltroDropdown label="Medio" v-model="filtroMedio" :options="FILTRO_MEDIO" data-tour="diario-medios" />
                             <label class="buscador">
                                 <span class="periodo-label mono">Buscar campaña</span>
                                 <input v-model="busqueda" type="search" autocomplete="off" placeholder="Nombre de la campaña" />
@@ -152,7 +153,7 @@ const despuesDeHasta = (fecha) => !!props.hasta && fecha > props.hasta;
                     <p v-if="!hayDatos" class="empty-note">Este mes no tiene datos.</p>
 
                     <!-- Campañas del mes -->
-                    <section v-if="!esMedio && hayDatos" class="import-panel panel">
+                    <section v-if="!esMedio && hayDatos" class="import-panel panel" data-tour="diario-tabla">
                         <h2>Campañas <span class="mono cuenta">{{ campaniasFiltradas.length }}</span></h2>
                         <p class="hint">Total del mes. Toca una campaña para ver su detalle por día.</p>
                         <div class="tabla-scroll lista">
@@ -176,7 +177,7 @@ const despuesDeHasta = (fecha) => !!props.hasta && fecha > props.hasta;
                     </section>
 
                     <!-- Detalle por día -->
-                    <section v-if="hayDatos && (esMedio || campaniaSel)" class="import-panel panel">
+                    <section v-if="hayDatos && (esMedio || campaniaSel)" class="import-panel panel" data-tour="diario-tabla">
                         <h2 class="detalle-titulo">
                             <template v-if="esMedio">{{ MEDIO_OPCIONES.find((m) => m.id === medio)?.nombre }} · {{ etiquetaMes(mes) }}</template>
                             <template v-else>{{ campaniaSel.nombre }}</template>

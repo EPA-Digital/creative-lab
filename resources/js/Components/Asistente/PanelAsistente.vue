@@ -147,6 +147,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', alTeclear));
         <button
             type="button"
             class="lanzador"
+            data-tour="asistente"
             :class="{ 'con-escena': escenaVisible }"
             :aria-label="`Abrir el asistente · ${textoGlobo.etiqueta}`"
             @click="alClic"
