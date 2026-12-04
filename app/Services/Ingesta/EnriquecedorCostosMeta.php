@@ -421,7 +421,7 @@ class EnriquecedorCostosMeta
                     $after = ! empty($data['paging']['next']) ? ($data['paging']['cursors']['after'] ?? null) : null;
                 } while ($after);
             } catch (Throwable $e) {
-                Log::warning('No se pudo revisar en Meta una tanda de '.count($chunk)." ad(s) sin gasto -- se dan por reportados: {$e->getMessage()}");
+                Log::warning('No se pudo revisar en Meta una tanda de '.count($chunk)." ad(s) sin gasto. Se dan por reportados: {$e->getMessage()}");
                 foreach ($chunk as $id) {
                     $vistos[(string) $id] = true;
                 }
@@ -455,7 +455,7 @@ class EnriquecedorCostosMeta
                     }
                 }
             } catch (Throwable $e) {
-                Log::warning('No se pudo revisar actividad histórica de una tanda de '.count($chunk)." ad(s) (rate limit u otro error de la API) -- no se reclasifica ninguno de esta tanda: {$e->getMessage()}");
+                Log::warning('No se pudo revisar actividad histórica de una tanda de '.count($chunk)." ad(s) (rate limit u otro error de la API). No se reclasifica ninguno de esta tanda: {$e->getMessage()}");
                 foreach ($chunk as $id) {
                     $conActividad[$id] = true;
                 }

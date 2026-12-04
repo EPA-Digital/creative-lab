@@ -21,7 +21,7 @@ const submit = () => {
 
         <h1 class="auth-title">Verificación en dos pasos</h1>
 
-        <p class="auth-status">Ingresá el código de tu app de autenticación, o un código de recuperación si perdiste acceso a ella.</p>
+        <p class="auth-status">Ingresa el código de tu app de autenticación, o un código de recuperación si perdiste acceso a ella.</p>
 
         <form class="auth-form" @submit.prevent="submit">
             <div class="auth-field">

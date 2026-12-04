@@ -42,10 +42,10 @@ class EnsureAccesoPais
         $cuenta = Cuenta::findOrFail(CuentaActual::id());
         $usuario = $request->user();
 
-        abort_unless($usuario->cuentas()->whereKey($cuenta->id)->exists(), 403, "No tienes acceso a {$cuenta->nombre} -- pide a un director que te la asigne desde Usuarios.");
+        abort_unless($usuario->cuentas()->whereKey($cuenta->id)->exists(), 403, "No tienes acceso a {$cuenta->nombre}. Pide a un director que te la asigne desde Usuarios.");
         abort_unless($cuenta->activa, 403, "{$cuenta->nombre} está desactivada.");
         $tieneAcceso = $usuario->paises()->where('codigo', $config['codigo'])->exists();
-        abort_unless($tieneAcceso, 403, 'No tenés acceso a este país -- pedile a un director que te lo asigne desde Usuarios.');
+        abort_unless($tieneAcceso, 403, 'No tienes acceso a este país. Pide a un director que te lo asigne desde Usuarios.');
         abort_unless($cuenta->paises()->where('codigo', $config['codigo'])->exists(), 404, "{$cuenta->nombre} no opera en {$config['nombre']}.");
 
         $request->route()->forgetParameter('cuenta');

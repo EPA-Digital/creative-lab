@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import AvisoCostosApi from '@/Components/AvisoCostosApi.vue';
 import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
@@ -42,13 +43,13 @@ const COLUMNAS = [
     { key: 'cpm', label: 'CPM', v: (x) => div(x[0] * 1000, x[1]), f: 'dinero', ayuda: 'Inversión / Impresiones × 1,000' },
     { key: 'ins', label: 'Installs', v: (x) => x[3], f: 'entero', grupo: true },
     { key: 'cpi', label: 'CPI', v: (x) => div(x[0], x[3]), f: 'dinero', ayuda: 'Inversión / Installs' },
-    { key: 'cr', label: 'CR', v: (x) => div(x[3], x[2]), f: 'pct', ayuda: 'Click to install: Installs / Clicks' },
-    { key: 'nc', label: 'NC', v: (x) => x[4], f: 'entero', grupo: true, ayuda: 'First Purchase' },
+    { key: 'cr', label: 'CR', v: (x) => div(x[3], x[2]), f: 'pct', ayuda: 'Click a instalación: Installs / Clicks' },
+    { key: 'nc', label: 'NC', v: (x) => x[4], f: 'entero', grupo: true, ayuda: 'Primera compra' },
     { key: 'cac', label: 'CAC', v: (x) => div(x[0], x[4]), f: 'dinero', ayuda: 'Inversión / NC' },
     { key: 'onb', label: 'Onboarding', v: (x) => div(x[4], x[3]), f: 'pct', ayuda: 'NC / Installs' },
-    { key: 'pur', label: 'Purchase', v: (x) => x[5], f: 'entero', grupo: true, ayuda: 'Recompras (Order Submitted)' },
-    { key: 'cpo', label: 'CPO', v: (x) => div(x[0], x[5]), f: 'dinero', ayuda: 'Inversión / Purchase' },
-    { key: 'conv', label: 'Conv. rate', v: (x) => div(x[5], x[2]), f: 'pct', ayuda: 'Click to purchase: Purchase / Clicks' },
+    { key: 'pur', label: 'Compras', v: (x) => x[5], f: 'entero', grupo: true, ayuda: 'Recompras (Order Submitted)' },
+    { key: 'cpo', label: 'CPO', v: (x) => div(x[0], x[5]), f: 'dinero', ayuda: 'Inversión / Compras' },
+    { key: 'conv', label: 'Tasa de conv.', v: (x) => div(x[5], x[2]), f: 'pct', ayuda: 'Click a compra: Compras / Clicks' },
 ];
 function fmt(c, x) {
     if (!x) return '–';
@@ -99,14 +100,14 @@ const despuesDeHasta = (fecha) => !!props.hasta && fecha > props.hasta;
 </script>
 
 <template>
-    <Head :title="`${esMedio ? 'Diario medio' : 'Diario campaña'} — ${pais}`" />
+    <Head :title="`${esMedio ? 'Diario medio' : 'Diario campaña'} — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" :vista-activa="esMedio ? 'diario-medio' : 'diario-campania'">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">{{ esMedio ? 'Diario medio' : 'Diario campaña' }}</h1>
                         <p class="subtitle">
                             Por día, la inversión, impresiones y clics de data.medios con los installs, NC y purchase de AF data

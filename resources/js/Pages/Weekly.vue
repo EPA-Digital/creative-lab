@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import AvisoCostosApi from '@/Components/AvisoCostosApi.vue';
 import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
@@ -131,7 +132,7 @@ const KPIS = [
     { key: 'ordenes', label: 'Órdenes', fmt: (v) => nf.format(v) },
     { key: 'cac', label: 'CAC', fmt: (v) => usd2.format(v), menorEsMejor: true },
     { key: 'cpo', label: 'CPO', fmt: (v) => usd2.format(v), menorEsMejor: true },
-    { key: 'onboarding', label: 'Onboarding rate', fmt: (v) => `${(v * 100).toFixed(1)}%`, ayuda: 'Primeras compras / Installs' },
+    { key: 'onboarding', label: 'Tasa de onboarding', fmt: (v) => `${(v * 100).toFixed(1)}%`, ayuda: 'Primeras compras / Installs' },
     { key: 'installs', label: 'Installs', fmt: (v) => nf.format(v) },
     { key: 'cpi', label: 'CPI', fmt: (v) => usd2.format(v), menorEsMejor: true },
 ];
@@ -287,13 +288,13 @@ const fechaLarga = (f) => `${+f.slice(8, 10)} de ${MESES[+f.slice(5, 7) - 1].toL
 </script>
 
 <template>
-    <Head :title="`Weekly — ${pais}`" />
+    <Head :title="`Weekly — ${nombrePais(pais)}`" />
     <DashboardLayout :pais="pais" vista-activa="weekly">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">Weekly</h1>
                         <p class="subtitle">
                             Cómo vamos en Paid cada semana y cada mes, y por funnel con el indicador de cada etapa y qué tanto lo explica el gasto (R²).

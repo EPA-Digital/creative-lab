@@ -184,7 +184,7 @@ class UsuariosController extends Controller
 
     public function destroy(Request $request, User $usuario): JsonResponse
     {
-        abort_if($usuario->id === $request->user()->id, 422, 'No podés desactivarte a vos mismo.');
+        abort_if($usuario->id === $request->user()->id, 422, 'No puedes desactivarte a ti mismo.');
 
         $usuario->update(['activo' => false]);
         SesionService::invalidarSesionesDe($usuario);
@@ -202,7 +202,7 @@ class UsuariosController extends Controller
      */
     public function reactivar(Request $request, User $usuario): JsonResponse
     {
-        abort_if($usuario->estaPendienteDeAprobacion(), 422, 'Este usuario tiene una invitación pendiente -- usá "Aprobar", no "Reactivar".');
+        abort_if($usuario->estaPendienteDeAprobacion(), 422, 'Este usuario tiene una invitación pendiente. Usa "Aprobar", no "Reactivar".');
 
         $usuario->update(['activo' => true]);
         Auditoria::registrar('usuario.reactivado', $usuario, detalle: ['reactivado_por' => $request->user()->id]);
@@ -220,7 +220,7 @@ class UsuariosController extends Controller
      */
     public function eliminar(Request $request, User $usuario): JsonResponse
     {
-        abort_if($usuario->id === $request->user()->id, 422, 'No podés eliminarte a vos mismo.');
+        abort_if($usuario->id === $request->user()->id, 422, 'No puedes eliminarte a ti mismo.');
 
         SesionService::invalidarSesionesDe($usuario);
         Auditoria::registrar('usuario.eliminado', $usuario, detalle: ['eliminado_por' => $request->user()->id]);

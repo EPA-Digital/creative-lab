@@ -51,10 +51,10 @@ class EnriquecedorAppsFlyerBigQuery
     {
         $ajustes = $cuenta->credencial('appsflyer')?->ajustes ?? [];
         if (($ajustes['origen'] ?? 'api') !== 'bigquery' || blank($ajustes['bq_proyecto'] ?? null) || blank($ajustes['bq_dataset'] ?? null)) {
-            throw new RuntimeException("{$cuenta->nombre} no tiene configurado AppsFlyer desde BigQuery (proyecto y dataset) -- Cuentas → editar → Medición.");
+            throw new RuntimeException("{$cuenta->nombre} no tiene configurado AppsFlyer desde BigQuery (proyecto y dataset). Configúralo en Cuentas → editar → Medición.");
         }
         if (blank($ajustes['evento_principal'] ?? null)) {
-            throw new RuntimeException("{$cuenta->nombre} no tiene evento principal de AppsFlyer -- agrégalo en Cuentas → editar → Medición.");
+            throw new RuntimeException("{$cuenta->nombre} no tiene evento principal de AppsFlyer. Agrégalo en Cuentas → editar → Medición.");
         }
 
         return new self($bq ?? app(BigQueryClient::class), $ajustes, $ajustes['evento_principal'], ($ajustes['evento_secundario'] ?? null) ?: null);

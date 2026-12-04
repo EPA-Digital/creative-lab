@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import { ref, computed, reactive } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
@@ -218,14 +219,14 @@ async function importar(e) {
 </script>
 
 <template>
-    <Head :title="`Optimizaciones — ${pais}`" />
+    <Head :title="`Optimizaciones — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="optimizaciones">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">Optimizaciones</h1>
                         <p class="subtitle">Todo lo que se hace en las plataformas: creación, pautas, ajustes de dinero o de anuncios y apagados. Se ven también en el histórico de Control de gasto.</p>
                     </div>

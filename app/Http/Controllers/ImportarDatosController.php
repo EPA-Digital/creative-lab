@@ -303,11 +303,11 @@ class ImportarDatosController extends Controller
             return response()->json(['error' => 'Desde y hasta deben caer en el mismo mes, y desde no puede ser después de hasta.'], 422);
         }
         if (AppsflyerApp::where('pais_id', $paisModelo->id)->doesntExist()) {
-            return response()->json(['error' => "{$paisModelo->nombre} no tiene apps de AppsFlyer configuradas -- agrégalas en Ajustes para poder importar por API."], 422);
+            return response()->json(['error' => "{$paisModelo->nombre} no tiene apps de AppsFlyer configuradas. Agrégalas en Ajustes para poder importar por API."], 422);
         }
         $cuenta = Cuenta::findOrFail(CuentaActual::id());
         if (! $cuenta->credencial('appsflyer')?->listaParaImportar()) {
-            return response()->json(['error' => "{$cuenta->nombre} no tiene AppsFlyer configurado (token o BigQuery) -- agrégalo en Cuentas → editar → Medición para poder importar por API."], 422);
+            return response()->json(['error' => "{$cuenta->nombre} no tiene AppsFlyer configurado (token o BigQuery). Agrégalo en Cuentas → editar → Medición para poder importar por API."], 422);
         }
 
         // Background, igual que el CSV (2026-10-06): un país grande puede

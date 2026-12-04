@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
@@ -178,14 +179,14 @@ const CLASE_FUENTE = { 'TADA PERFORMANCE': 'f-paid', BI: 'f-bi', CRM: 'f-crm', O
 </script>
 
 <template>
-    <Head :title="`AF data — ${pais}`" />
+    <Head :title="`AF data — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="af-data">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">AF data</h1>
                         <p class="subtitle">
                             Datos de AppsFlyer por día, media source y campaña, ya limpios y clasificados por canal.

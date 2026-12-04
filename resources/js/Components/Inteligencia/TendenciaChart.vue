@@ -209,7 +209,7 @@ const tooltipAlineacion = computed(() => (hoverPct.value > 70 ? 'derecha' : hove
                         class="tendencia-tipo-btn"
                         :class="{ activo: tipoGrafica === 'barra', deshabilitado: !permiteBarras }"
                         :disabled="!permiteBarras"
-                        :title="permiteBarras ? 'Gráfica de barras' : 'Barras no disponible con más de 12 puntos -- se vería ilegible'"
+                        :title="permiteBarras ? 'Gráfica de barras' : 'Barras no disponible con más de 12 puntos. Se vería ilegible'"
                         @click="permiteBarras && (tipoGrafica = 'barra')"
                     >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="4" height="10" /><rect x="10" y="5" width="4" height="15" /><rect x="16" y="13" width="4" height="7" /></svg>

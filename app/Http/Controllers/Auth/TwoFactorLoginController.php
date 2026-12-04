@@ -42,7 +42,7 @@ class TwoFactorLoginController extends Controller
 
         if (! $usuario) {
             return redirect()->route('login')->withErrors([
-                'email' => 'La verificación expiró -- iniciá sesión de nuevo.',
+                'email' => 'La verificación expiró. Inicia sesión de nuevo.',
             ]);
         }
 

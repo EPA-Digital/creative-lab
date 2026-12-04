@@ -134,7 +134,7 @@ function onKeydown(e) {
                     {{ veredicto.etiqueta }}{{ veredicto.cautela ? '*' : '' }}
                 </span>
             </p>
-            <p v-if="rangoActividad" class="resumen-card-vigencia" title="Aproximado: primer día con impresiones o costo real hasta el último -- no es el registro exacto de Meta">
+            <p v-if="rangoActividad" class="resumen-card-vigencia" title="Aproximado: primer día con impresiones o costo real hasta el último. No es el registro exacto de Meta">
                 Activo {{ formatearRangoFecha(rangoActividad) }}
             </p>
             <div class="resumen-card-estrella">

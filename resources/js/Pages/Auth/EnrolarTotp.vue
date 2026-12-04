@@ -33,14 +33,14 @@ const submit = () => {
         <h1 class="auth-title">Configurar verificación en dos pasos</h1>
 
         <p class="auth-status">
-            Escaneá este código con Google Authenticator, Authy o cualquier app TOTP, y confirmá el primer código para activar tu
-            cuenta.<template v-if="obligatorio"> Es obligatorio -- sin esto no vas a poder entrar.</template>
+            Escanea este código con Google Authenticator, Authy o cualquier app TOTP, y confirma el primer código para activar tu
+            cuenta.<template v-if="obligatorio"> Es obligatorio: sin esto no podrás entrar.</template>
             <template v-else> Desde ahora te lo vamos a pedir cada vez que inicies sesión.</template>
         </p>
 
         <div class="auth-qr-wrap" v-html="qr" />
 
-        <p class="auth-secret">¿No podés escanear? Ingresá este código a mano: <strong>{{ secreto }}</strong></p>
+        <p class="auth-secret">¿No puedes escanear? Ingresa este código a mano: <strong>{{ secreto }}</strong></p>
 
         <form class="auth-form" @submit.prevent="submit">
             <div class="auth-field">

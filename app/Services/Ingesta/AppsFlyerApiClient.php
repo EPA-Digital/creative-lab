@@ -55,7 +55,7 @@ class AppsFlyerApiClient
     {
         $token = $cuenta->credencial('appsflyer')?->token;
         if (! $token) {
-            throw new RuntimeException("{$cuenta->nombre} no tiene token de AppsFlyer -- agrégalo en Cuentas → editar → Credenciales.");
+            throw new RuntimeException("{$cuenta->nombre} no tiene token de AppsFlyer. Agrégalo en Cuentas → editar → Credenciales.");
         }
 
         return new self($token);

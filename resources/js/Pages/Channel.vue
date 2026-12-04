@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import AvisoCostosApi from '@/Components/AvisoCostosApi.vue';
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { Head } from '@inertiajs/vue3';
@@ -24,7 +25,7 @@ const props = defineProps({
 const METRICAS = [
     { key: 'installs', titulo: 'Installs', i: 0 },
     { key: 'nc', titulo: 'New Customer', i: 1 },
-    { key: 'ordenes', titulo: 'Orders', i: 2 },
+    { key: 'ordenes', titulo: 'Órdenes', i: 2 },
     { key: 'or', titulo: 'OR', ayuda: 'New Customer / Installs', tasa: true },
 ];
 
@@ -187,14 +188,14 @@ const esActual = (per) => {
 </script>
 
 <template>
-    <Head :title="`Channel — ${pais}`" />
+    <Head :title="`Channel — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="channel">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">Channel</h1>
                         <p class="subtitle">
                             Installs, New Customer, Orders y OR por canal, {{ anio }} contra {{ anterior }}.

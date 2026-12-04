@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import { alerta, mostrarAlerta } from '@/avisos';
 import { ref, computed, watch, onMounted, onUnmounted, provide } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
@@ -149,7 +150,7 @@ const METRICAS_RANKING = {
 const METRICAS_RANKING_OPCIONES = Object.entries(METRICAS_RANKING).map(([key, m]) => ({ key, label: m.label }));
 
 const ETIQUETA_CORTA_POR_CAMPO = {
-    newCustomers: 'NC', orders: 'Orders', impressions: 'Impresiones', installs: 'Installs',
+    newCustomers: 'NC', orders: 'Órdenes', impressions: 'Impresiones', installs: 'Installs',
     cpo: 'CPO', cac: 'CAC', cpi: 'CPI', ctr: 'CTR',
 };
 
@@ -595,14 +596,14 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydownGlobal));
 </script>
 
 <template>
-    <Head :title="`Análisis creativo — ${pais}`" />
+    <Head :title="`Análisis creativo — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="creativos">
     <div class="page">
         <div class="page-inner">
             <header class="header">
                 <div>
-                    <p class="eyebrow mono">{{ pais }}{{ plataforma ? ` · ${plataforma}` : '' }}</p>
+                    <p class="eyebrow mono">{{ nombrePais(pais) }}{{ plataforma ? ` · ${plataforma}` : '' }}</p>
                     <h1 class="title">Análisis creativo</h1>
                     <p class="subtitle">
                         {{ creativos.length }} creativo(s) cargados

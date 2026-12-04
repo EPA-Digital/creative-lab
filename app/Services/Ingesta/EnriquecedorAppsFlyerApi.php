@@ -45,7 +45,7 @@ class EnriquecedorAppsFlyerApi
         $cliente = AppsFlyerApiClient::paraCuenta($cuenta);
         $ajustes = $cuenta->credencial('appsflyer')?->ajustes ?? [];
         if (blank($ajustes['evento_principal'] ?? null)) {
-            throw new RuntimeException("{$cuenta->nombre} no tiene evento principal de AppsFlyer -- agrégalo en Cuentas → editar → Credenciales.");
+            throw new RuntimeException("{$cuenta->nombre} no tiene evento principal de AppsFlyer. Agrégalo en Cuentas → editar → Credenciales.");
         }
 
         return new self($cliente, $ajustes['evento_principal'], ($ajustes['evento_secundario'] ?? null) ?: null);

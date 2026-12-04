@@ -27,10 +27,10 @@ const verificationLinkSent = computed(
     <AuthCardLayout>
         <Head title="Verificar correo" />
 
-        <h1 class="auth-title">Verificá tu correo</h1>
+        <h1 class="auth-title">Verifica tu correo</h1>
 
         <p class="auth-status">
-            Antes de arrancar, confirmá tu correo haciendo clic en el link que te mandamos. Si no te llegó, te mandamos otro.
+            Antes de empezar, confirma tu correo haciendo clic en el enlace que te enviamos. Si no te llegó, te enviamos otro.
         </p>
 
         <p v-if="verificationLinkSent" class="auth-status">

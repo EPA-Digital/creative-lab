@@ -41,7 +41,7 @@ class ImportadorDatosDiario
         }
         $pais = Pais::where('codigo', $config['codigo'])->first();
         if (! $pais) {
-            throw new InvalidArgumentException("País \"{$config['codigo']}\" no existe en la tabla paises -- corré el PaisSeeder primero.");
+            throw new InvalidArgumentException("País \"{$config['codigo']}\" no existe en la base de datos. Hay que correr el PaisSeeder primero.");
         }
 
         $csv = SnowflakeCsvParser::parse(file_get_contents($archivo));

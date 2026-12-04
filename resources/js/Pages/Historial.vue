@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
@@ -67,13 +68,13 @@ const abierto = ref(null);
 </script>
 
 <template>
-    <Head :title="`Historial de cambios — ${pais}`" />
+    <Head :title="`Historial de cambios — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="historial">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
-                    <p class="eyebrow mono">{{ pais }}</p>
+                    <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                     <h1 class="title">Historial de cambios</h1>
                     <p class="subtitle">Quién cambió qué y cuándo: Daily, Control de gasto, cargas de datos y capturas manuales. Lo más reciente primero, en tu hora local.</p>
                 </header>

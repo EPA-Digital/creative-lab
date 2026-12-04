@@ -1,5 +1,5 @@
 <script setup>
-import { urlPais } from '@/rutas';
+import { urlPais, nombrePais } from '@/rutas';
 import { ref, computed, onMounted } from 'vue';
 import axios from 'axios';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
@@ -87,8 +87,8 @@ const funnelOpciones = computed(() => [
 // Columnas -- mismas que el sheet de QA; "por anuncio" agrega Ad ID,
 // campaña, cuenta y si cruzó con costo de la API.
 const COLUMNAS_NUMERICAS = [
-    { campo: 'cost', label: 'Cost', tipo: 'money' },
-    { campo: 'impressions', label: 'Impressions', tipo: 'num' },
+    { campo: 'cost', label: 'Costo', tipo: 'money' },
+    { campo: 'impressions', label: 'Impresiones', tipo: 'num' },
     { campo: 'clicks', label: 'Clicks', tipo: 'num' },
     { campo: 'installs', label: 'Installs', tipo: 'num' },
     { campo: 'cpi', label: 'CPI', tipo: 'money' },
@@ -277,7 +277,7 @@ async function abrirEliminar() {
     const ok = await confirmar({
         tipo: 'peligro',
         titulo: `¿Eliminar ${etiquetaMes(objetivo)}?`,
-        texto: `Se borran los resultados de este mes para ${props.pais}, con sus datos por día.`,
+        texto: `Se borran los resultados de este mes para ${nombrePais(props.pais)}, con sus datos por día.`,
         detalle: [
             'Los creativos, sus nombres amigables y los otros meses no se tocan.',
             'No se puede deshacer: para recuperarlo hay que volver a importar el mes.',

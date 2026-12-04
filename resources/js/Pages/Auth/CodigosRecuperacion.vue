@@ -20,7 +20,7 @@ defineProps({
         <h1 class="auth-title">Códigos de recuperación</h1>
 
         <p class="auth-status">
-            Guardá estos códigos en un lugar seguro. Cada uno sirve una sola vez, para entrar si perdés acceso a tu app de
+            Guarda estos códigos en un lugar seguro. Cada uno sirve una sola vez, para entrar si pierdes acceso a tu app de
             autenticación. No se van a volver a mostrar.
         </p>
 

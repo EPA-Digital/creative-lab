@@ -45,11 +45,11 @@ class GoogleAuthController extends Controller
         try {
             $googleUser = Socialite::driver('google')->user();
         } catch (InvalidStateException $e) {
-            return redirect()->route('login')->withErrors(['email' => 'La sesión de Google expiró -- intentá de nuevo.']);
+            return redirect()->route('login')->withErrors(['email' => 'La sesión de Google expiró. Intenta de nuevo.']);
         } catch (Throwable $e) {
             Log::warning('GoogleAuthController: fallo el callback de Socialite', ['error' => $e->getMessage()]);
 
-            return redirect()->route('login')->withErrors(['email' => 'No se pudo iniciar sesión con Google -- intentá de nuevo.']);
+            return redirect()->route('login')->withErrors(['email' => 'No se pudo iniciar sesión con Google. Intenta de nuevo.']);
         }
 
         $raw = $googleUser->getRaw();

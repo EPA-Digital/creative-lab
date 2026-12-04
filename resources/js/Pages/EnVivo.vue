@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 // En vivo (2026-11-26, pedido explícito): campaña → conjunto / ad group →
 // anuncio con lo que trae la API de Meta, TikTok y Google cada hora. La columna "Δ"
 // es cuánto se movió desde la actualización anterior. La página se recarga
@@ -160,7 +161,7 @@ onBeforeUnmount(() => clearInterval(recarga));
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">En vivo</h1>
                         <p class="subtitle">
                             Campaña, conjunto y anuncio como los trae la API de Meta, TikTok y Google. Costo en USD; en Meta los clicks son al enlace.

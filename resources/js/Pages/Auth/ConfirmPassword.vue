@@ -17,9 +17,9 @@ const submit = () => {
     <AuthCardLayout>
         <Head title="Confirmar contraseña" />
 
-        <h1 class="auth-title">Confirmá tu contraseña</h1>
+        <h1 class="auth-title">Confirma tu contraseña</h1>
 
-        <p class="auth-status">Esta es un área protegida -- confirmá tu contraseña antes de seguir.</p>
+        <p class="auth-status">Esta es un área protegida. Confirma tu contraseña antes de seguir.</p>
 
         <form class="auth-form" @submit.prevent="submit">
             <div class="auth-field">

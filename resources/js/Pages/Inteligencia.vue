@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import { ref, computed } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
@@ -172,14 +173,14 @@ const promediosDelAbierto = computed(() => promediosDeGrupo(creativoAbierto.valu
 </script>
 
 <template>
-    <Head :title="`Inteligencia — ${pais}`" />
+    <Head :title="`Inteligencia — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="inteligencia">
     <div class="page">
         <div class="page-inner">
             <header v-if="!comparando" class="header">
                 <div>
-                    <p class="eyebrow mono">{{ pais }}</p>
+                    <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                     <h1 class="title title-con-info">
                         Pon a competir tus creativos
                         <InfoTip etiqueta="Cómo comparar creativos">
@@ -204,7 +205,7 @@ const promediosDelAbierto = computed(() => promediosDeGrupo(creativoAbierto.valu
                     <FiltroDropdown label="Plataforma" v-model="plataformaSeleccionada" :options="PLATAFORMA_OPCIONES" :counts="plataformaCounts" />
                     <FiltroDropdown :label="etiquetaFiltroTipoCuenta()" v-model="tipoCuentaSeleccionado" :options="opcionesTipoCuenta(pais)" :counts="tipoCuentaCounts" />
                     <p v-if="funnelBloqueado" class="date-hint">
-                        Comparando dentro de {{ etiquetaFunnel(funnelBloqueado) || funnelBloqueado }} -- vacía el carrito para elegir de otra etapa.
+                        Comparando dentro de {{ etiquetaFunnel(funnelBloqueado) || funnelBloqueado }}. Vacía el carrito para elegir de otra etapa.
                     </p>
                 </div>
 

@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import AvisoCostosApi from '@/Components/AvisoCostosApi.vue';
 import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
@@ -97,9 +98,9 @@ const fechaHora = (s) => {
 const MET = [
     { k: 'sp', l: 'Gasto', t: 'spend' },
     { k: 'inst', l: 'Instalaciones', t: 'res' },
-    { k: 'fo', l: 'First Orders', t: 'res' },
+    { k: 'fo', l: 'Primeras órdenes', t: 'res' },
     { k: 'rec', l: 'Recompras', t: 'res' },
-    { k: 'ord', l: 'Orders', t: 'res' },
+    { k: 'ord', l: 'Órdenes', t: 'res' },
     { k: 'cpi', l: 'CPI', t: 'cost' },
     { k: 'cac', l: 'CAC', t: 'cost' },
     { k: 'cpo', l: 'CPO', t: 'cost' },
@@ -475,9 +476,9 @@ const ideal = computed(() => {
 });
 const METAS = [
     { k: 'inst', l: 'Instalaciones', j: 1 },
-    { k: 'fo', l: 'First Orders', j: 2 },
+    { k: 'fo', l: 'Primeras órdenes', j: 2 },
     { k: 'rec', l: 'Recompras', j: 3 },
-    { k: 'ord', l: 'Orders', j: 4 },
+    { k: 'ord', l: 'Órdenes', j: 4 },
 ];
 const estadoMeta = (pj) => (pj === null ? ['Sin meta', 'neutro'] : pj >= 1 ? ['Va en meta', 'bien'] : pj >= 0.85 ? ['En riesgo', 'ojo'] : ['No se logrará', 'mal']);
 function metasDe(e, metasPlan = null) {
@@ -509,14 +510,14 @@ const pctEntero = (v) => (v === null || v === undefined ? '—' : `${Math.round(
 </script>
 
 <template>
-    <Head :title="`Control de gasto — ${pais}`" />
+    <Head :title="`Control de gasto — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="control-gasto">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">Control de gasto</h1>
                         <p class="subtitle">Qué cambió el último día con datos: alertas por campaña, comparación contra días anteriores, histórico y avance de metas.</p>
                         <AvisoCostosApi />

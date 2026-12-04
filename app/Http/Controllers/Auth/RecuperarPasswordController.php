@@ -84,6 +84,6 @@ class RecuperarPasswordController extends Controller
 
         // Sin Auth::login() acá: el login normal vuelve a pedir contraseña
         // + TOTP, nunca alcanza con haber recuperado la contraseña.
-        return redirect()->route('login')->with('status', 'Listo, tu contraseña se actualizó. Ya podés entrar con la nueva.');
+        return redirect()->route('login')->with('status', 'Listo, tu contraseña se actualizó. Ya puedes entrar con la nueva.');
     }
 }

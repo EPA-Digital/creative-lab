@@ -68,8 +68,8 @@
     <table class="resumen">
         <tr>
             <td><span class="k">Creativos</span><span class="v">{{ $numero(count($filas)) }}</span></td>
-            <td><span class="k">Cost</span><span class="v">{{ $dinero($totales['cost']) }}</span></td>
-            <td><span class="k">Impressions</span><span class="v">{{ $numero($totales['impressions']) }}</span></td>
+            <td><span class="k">Costo</span><span class="v">{{ $dinero($totales['cost']) }}</span></td>
+            <td><span class="k">Impresiones</span><span class="v">{{ $numero($totales['impressions']) }}</span></td>
             <td><span class="k">CTR</span><span class="v">{{ $porcentaje($totales['ctr']) }}</span></td>
             <td><span class="k">Installs</span><span class="v">{{ $numero($totales['installs']) }}</span></td>
             <td><span class="k">NC</span><span class="v">{{ $numero($totales['nc']) }}</span></td>

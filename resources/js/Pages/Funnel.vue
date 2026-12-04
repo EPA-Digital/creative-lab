@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
@@ -298,14 +299,14 @@ const fechaLarga = (s) => (s ? `${+s.slice(8, 10)} ${MESES[+s.slice(5, 7) - 1]} 
 </script>
 
 <template>
-    <Head :title="`Funnel — ${pais}`" />
+    <Head :title="`Funnel — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="funnel">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">Funnel de conversión</h1>
                         <p class="subtitle">
                             Los eventos de la app etapa por etapa, de Installs a Total Order, con sus tasas de conversión.
