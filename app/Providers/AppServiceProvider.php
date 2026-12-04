@@ -4,7 +4,7 @@ namespace App\Providers;
 
 use App\Models\User;
 use App\Services\Asistente\ClienteChat;
-use App\Services\Asistente\ClienteChatAnthropic;
+use App\Services\Asistente\ClienteChatConRespaldo;
 use App\Services\Asistente\ClienteChatSinIa;
 use App\Services\Ingesta\BigQueryClient;
 use App\Support\CuentaActual;
@@ -38,8 +38,9 @@ class AppServiceProvider extends ServiceProvider
         // Asistente: con ANTHROPIC_API_KEY responde Claude; sin ella, el modo
         // básico (reglas + plantillas con los mismos datos). Los tests lo
         // reemplazan con uno falso.
+        // Con llave, Claude con respaldo en el modo básico si falla.
         $this->app->bind(ClienteChat::class, fn ($app) => config('services.anthropic.api_key')
-            ? $app->make(ClienteChatAnthropic::class)
+            ? $app->make(ClienteChatConRespaldo::class)
             : $app->make(ClienteChatSinIa::class));
         // league/flysystem-google-cloud-storage no trae auto-registro de
         // Laravel -- disco 'gcs' (ver config/filesystems.php), usado por
