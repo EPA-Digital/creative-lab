@@ -4,6 +4,7 @@ import AvisoCostosApi from '@/Components/AvisoCostosApi.vue';
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 
 // SO (2026-11-18, pedido explícito) -- réplica de so.2026 / ✅SO / SO ✅:
@@ -173,7 +174,7 @@ const fechaLarga = (f) => `${+f.slice(8, 10)} de ${MESES[+f.slice(5, 7) - 1].toL
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">Sistema operativo</h1>
+                        <h1 class="title">Sistema operativo <BotonAyuda /></h1>
                         <p class="subtitle">
                             Android contra iOS en installs, new customers, recompras y registros, del negocio completo o solo Paid ({{ fuentePaid }}).
                             Sale de AF data<template v-if="hasta"> (hasta el {{ fechaLarga(hasta) }})</template>; la inversión, de data.medios.
@@ -182,7 +183,7 @@ const fechaLarga = (f) => `${+f.slice(8, 10)} de ${MESES[+f.slice(5, 7) - 1].toL
                     </div>
                 </header>
 
-                <div class="resumen-filtros">
+                <div class="resumen-filtros" data-tour="so-filtros">
                     <div class="periodo">
                         <span class="periodo-label mono">Alcance</span>
                         <div class="periodo-toggle" role="group" aria-label="Alcance">
@@ -205,7 +206,7 @@ const fechaLarga = (f) => `${+f.slice(8, 10)} de ${MESES[+f.slice(5, 7) - 1].toL
                 <p v-if="!hayDatos" class="empty-note">Todavía no hay datos de {{ anio }} para este país.</p>
 
                 <template v-else>
-                    <section v-for="(t, ti) in tablas" :key="t.key" class="import-panel panel">
+                    <section v-for="(t, ti) in tablas" :key="t.key" class="import-panel panel" :data-tour="ti === 0 ? 'so-tabla' : null">
                         <div class="panel-head">
                             <h2>{{ t.titulo }}</h2>
                             <div v-if="t.anualTotal" class="reparto" :aria-label="`Reparto de ${anio}`">

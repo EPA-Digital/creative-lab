@@ -1,7 +1,7 @@
 import '../css/app.css';
 import './bootstrap';
 
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
@@ -9,6 +9,9 @@ import CargandoOverlay from './Components/CargandoOverlay.vue';
 import { iniciarSeguimientoCarga } from './loadingState';
 import Avisos from './Components/Avisos.vue';
 import { iniciarSeguimientoMedios } from './seguimientoMedios';
+import { crearTour } from './Components/Tour/motorTour';
+import { TOURS, elegirTour, MINI_POR_VISTA } from './Components/Tour/pasos';
+import { dibujarMonstruo } from './Components/Tour/monstruosTour';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -49,3 +52,55 @@ createInertiaApp({
         color: '#4B5563',
     },
 });
+
+// Tour guiado con los monstruitos (2026-12-07). Igual que el overlay y los
+// avisos, vive fuera del árbol de Inertia para sobrevivir a la navegación;
+// el paso en curso se guarda en sessionStorage. Se ofrece solo una vez por
+// navegador a partir del lunes 7 de diciembre de 2026 (antes solo se abre a
+// mano: "Repetir tour" o el "?" de cada página).
+const TOUR_DESDE = new Date(2026, 11, 7);
+let paginaActual = (() => {
+    try {
+        const nodo = document.getElementById('app');
+        return JSON.parse(nodo?.dataset.page || document.querySelector('script[data-page]')?.textContent || 'null');
+    } catch {
+        return null;
+    }
+})();
+// 'daily', 'control-gasto', 'analisis'… o null fuera de un país.
+const vistaActual = () => window.location.pathname.match(/\/pais\/[^/]+\/([^/?#]+)/)?.[1] ?? null;
+
+const tour = crearTour({
+    tours: TOURS,
+    elegirTour,
+    dibujarMonstruo,
+    contexto: () => {
+        const p = paginaActual?.props ?? {};
+        return { usuario: p.auth?.user, pais: p.pais, cuenta: p.cuentaActual, props: p };
+    },
+    vistaActual,
+    miniPorVista: MINI_POR_VISTA,
+    // Cambia solo la pestaña: /tada/pais/ecuador/daily → /tada/pais/ecuador/importar
+    navegar: (vista) => router.visit(window.location.pathname.replace(/(\/pais\/[^/]+)(\/.*)?$/, `$1/${vista}`)),
+    // El globito del asistente se esconde; el monstruo sigue (un paso lo resalta).
+    ocultarDurante: ['.asistente-raiz .globo'],
+    // Encima de modales, asistente y progreso de importación (9000); debajo
+    // de Avisos y el overlay de carga (9400+).
+    zIndex: 9200,
+    autoIniciar: new Date() >= TOUR_DESDE,
+});
+
+// Arranca cuando ya se pintó la primera página.
+let tourArrancado = false;
+const arrancarTour = () => {
+    if (tourArrancado) return;
+    tourArrancado = true;
+    requestAnimationFrame(() => tour.arrancar());
+};
+router.on('navigate', (e) => {
+    paginaActual = e.detail.page;
+    arrancarTour();
+});
+router.on('finish', () => tour.alTerminarNavegacion());
+setTimeout(arrancarTour, 1500);
+

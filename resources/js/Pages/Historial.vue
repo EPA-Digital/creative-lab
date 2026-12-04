@@ -3,6 +3,7 @@ import { nombrePais } from '@/rutas';
 import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 
 // Historial de cambios (2026-11-17, pedido explícito): quién cambió qué y
@@ -75,11 +76,11 @@ const abierto = ref(null);
             <div class="page-inner">
                 <header class="header">
                     <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                    <h1 class="title">Historial de cambios</h1>
+                    <h1 class="title">Historial de cambios <BotonAyuda /></h1>
                     <p class="subtitle">Quién cambió qué y cuándo: Daily, Control de gasto, cargas de datos y capturas manuales. Lo más reciente primero, en tu hora local.</p>
                 </header>
 
-                <div class="resumen-filtros">
+                <div class="resumen-filtros" data-tour="hist-filtros">
                     <FiltroDropdown label="Área" :model-value="area ?? 'todas'" :options="AREA_OPCIONES" @update:model-value="filtrar({ area: $event === 'todas' ? undefined : $event })" />
                     <FiltroDropdown label="Quién" :model-value="usuario ?? 0" :options="USUARIO_OPCIONES" @update:model-value="filtrar({ usuario: $event || undefined })" />
                     <label class="buscador">
@@ -92,7 +93,7 @@ const abierto = ref(null);
 
                 <section v-for="g in porDia" :key="g.dia" class="dia">
                     <h2 class="dia-titulo mono">{{ g.dia }}</h2>
-                    <ol class="eventos">
+                    <ol class="eventos" :data-tour="g === porDia[0] ? 'hist-eventos' : null">
                         <li v-for="e in g.eventos" :key="e.id" class="evento">
                             <span class="hora mono">{{ hora(e.en) }}</span>
                             <span class="area mono" :class="e.area">{{ nombreArea(e.area) }}</span>

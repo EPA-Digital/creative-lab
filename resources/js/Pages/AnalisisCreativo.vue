@@ -4,6 +4,7 @@ import { alerta, mostrarAlerta } from '@/avisos';
 import { ref, computed, watch, onMounted, onUnmounted, provide } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import { useFiltroTipoCampania } from '@/tiposCampania';
 import PodiumTop3 from '@/Components/Creativo/PodiumTop3.vue';
 import CreativeCarousel from '@/Components/Creativo/CreativeCarousel.vue';
@@ -604,7 +605,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydownGlobal));
             <header class="header">
                 <div>
                     <p class="eyebrow mono">{{ nombrePais(pais) }}{{ plataforma ? ` · ${plataforma}` : '' }}</p>
-                    <h1 class="title">Análisis creativo</h1>
+                    <h1 class="title">Análisis creativo <BotonAyuda /></h1>
                     <p class="subtitle">
                         {{ creativos.length }} creativo(s) cargados
                         <template v-if="ultimaActualizacionTexto">
@@ -624,7 +625,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydownGlobal));
                 </button>
             </header>
 
-            <div class="resumen-filtros">
+            <div class="resumen-filtros" data-tour="cr-filtros">
                 <div class="periodo">
                     <span class="periodo-label mono">
                         Periodo
@@ -633,7 +634,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydownGlobal));
                             días después, y la venta real por día es un reparto proporcional del total del periodo importado.
                         </InfoTip>
                     </span>
-                    <div class="periodo-toggle" role="group" aria-label="Periodo">
+                    <div class="periodo-toggle" role="group" aria-label="Periodo" data-tour="cr-periodo">
                         <button type="button" :class="{ activo: !usandoRango }" @click="usandoRango && volverAMes()">Por mes</button>
                         <button
                             type="button"
@@ -669,7 +670,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydownGlobal));
                 </span>
             </div>
 
-            <div class="ranking-controls">
+            <div class="ranking-controls" data-tour="cr-ranking">
                 <div class="periodo">
                     <span class="periodo-label mono">Ordenar por</span>
                     <div class="periodo-toggle" role="group" aria-label="Ordenar por">
@@ -748,7 +749,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydownGlobal));
                     <div class="top3-header">
                         <h3 class="etapa-titulo">{{ vistaTop3 === 'mejores' ? 'Mejores' : 'A mejorar' }}</h3>
                     </div>
-                    <div class="top3-wrap">
+                    <div class="top3-wrap" data-tour="cr-top3">
                         <button
                             type="button"
                             class="top3-flecha top3-flecha-izq"
@@ -779,7 +780,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydownGlobal));
                         <div class="top3-header">
                             <h3 class="etapa-titulo">{{ vistaTop3 === 'mejores' ? 'Mejores' : 'A mejorar' }}</h3>
                         </div>
-                        <div class="top3-wrap">
+                        <div class="top3-wrap" data-tour="cr-top3">
                             <button
                                 type="button"
                                 class="top3-flecha top3-flecha-izq"
@@ -821,6 +822,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydownGlobal));
                         <CreativeCard
                             v-for="(c, i) in creativosVista"
                             :key="c.id"
+                            :data-tour="i === 0 ? 'cr-card' : null"
                             :creativo="c"
                             :rank="i + 1"
                             :estrella-override="estrellaActual(c)"

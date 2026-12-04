@@ -185,7 +185,7 @@ onBeforeUnmount(() => clearInterval(recarga));
                     <button type="button" class="modal-copy-btn" :disabled="!arbol.length" @click="abrirTodo">{{ todoAbierto ? 'Cerrar todo' : 'Abrir todo' }}</button>
                 </div>
 
-                <div class="kpis">
+                <div class="kpis" data-tour="vivo-kpis">
                     <div class="kpi">
                         <span class="kpi-label">Costo</span><span class="kpi-num">{{ usd(total.m[0]) }}</span>
                         <span v-if="conDelta && delta(total.d[0], usd)" class="kpi-delta mono">{{ delta(total.d[0], usd) }}</span>
@@ -204,7 +204,7 @@ onBeforeUnmount(() => clearInterval(recarga));
                 </div>
 
                 <template v-if="hayGraficas">
-                    <div class="graficas-fila">
+                    <div class="graficas-fila" data-tour="vivo-graficas">
                         <section class="import-panel panel-grafica">
                             <h2>Gasto acumulado</h2>
                             <p class="hint">

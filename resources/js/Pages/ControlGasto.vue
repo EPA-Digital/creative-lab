@@ -5,6 +5,7 @@ import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import { mensajeDeError, notificar } from '@/avisos';
 import { etiquetaFunnel } from '@/motor';
@@ -518,13 +519,13 @@ const pctEntero = (v) => (v === null || v === undefined ? '—' : `${Math.round(
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">Control de gasto</h1>
+                        <h1 class="title">Control de gasto <BotonAyuda /></h1>
                         <p class="subtitle">Qué cambió el último día con datos: alertas por campaña, comparación contra días anteriores, histórico y avance de metas.</p>
                         <AvisoCostosApi />
                     </div>
                 </header>
 
-                <div class="resumen-filtros controles">
+                <div class="resumen-filtros controles" data-tour="cg-corte">
                     <div class="periodo">
                         <span class="periodo-label mono">Día</span>
                         <div class="rango-control">
@@ -550,7 +551,7 @@ const pctEntero = (v) => (v === null || v === undefined ? '—' : `${Math.round(
                 <p v-if="!campanias.length" class="empty-note">Todavía no hay datos. Sube data.medios en Medios data y AppsFlyer en AF data.</p>
 
                 <template v-else>
-                    <nav class="pestanas" aria-label="Medio">
+                    <nav class="pestanas" aria-label="Medio" data-tour="cg-pestanas">
                         <button v-for="t in PESTANAS" :key="t.id" type="button" :class="{ activa: pestana === t.id }" @click="pestana = t.id">
                             <i v-if="t.color" class="punto" :style="{ background: `var(--${t.color})` }" />{{ t.label }}
                             <span v-if="t.n" class="burbuja mono">{{ t.n }}</span>
@@ -563,7 +564,7 @@ const pctEntero = (v) => (v === null || v === undefined ? '—' : `${Math.round(
                     </p>
 
                     <!-- Alertas de la cuenta -->
-                    <section v-if="alertasCuentaVista.length || equipoMeta.length" class="import-panel panel alertas-cuenta">
+                    <section v-if="alertasCuentaVista.length || equipoMeta.length" class="import-panel panel alertas-cuenta" data-tour="cg-alertas-cuenta">
                         <div class="cabeza">
                             <div>
                                 <h2>Alertas de la cuenta <span class="mono cuenta">{{ alertasCuentaPendientes }} pendientes</span></h2>
@@ -614,7 +615,7 @@ const pctEntero = (v) => (v === null || v === undefined ? '—' : `${Math.round(
                     </section>
 
                     <!-- Alertas: carrusel -->
-                    <section class="import-panel panel alertas">
+                    <section class="import-panel panel alertas" data-tour="cg-alertas">
                         <div class="cabeza">
                             <div>
                                 <h2>Alertas · revisar en plataforma <span class="mono cuenta">{{ alertas.filter((a) => a.estado !== 'revisada').length }} pendientes</span></h2>
@@ -658,7 +659,7 @@ const pctEntero = (v) => (v === null || v === undefined ? '—' : `${Math.round(
 
                     <!-- 1. Cómo le fue -->
                     <section class="seccion">
-                        <div class="seccion-cabeza">
+                        <div class="seccion-cabeza" data-tour="cg-campanias">
                             <div>
                                 <p class="eyebrow mono">1 · Cómo le fue el {{ conDia(corte) }} · {{ alcance.nombre }}</p>
                                 <p class="frase">{{ resumenDia }}</p>

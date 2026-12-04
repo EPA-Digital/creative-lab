@@ -6,6 +6,7 @@ import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import { confirmar, mensajeDeError, notificar } from '@/avisos';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
+import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import InfoTip from '@/Components/InfoTip.vue';
 import { formatNumeroExacto } from '@/motor';
@@ -173,7 +174,7 @@ function descargarCsv() {
                 <header class="header">
                     <div>
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
-                        <h1 class="title">Medios data</h1>
+                        <h1 class="title">Medios data <BotonAyuda /></h1>
                         <p class="subtitle">
                             Gasto por medio y campaña. Facebook y TikTok llegan por API; Apple Search Ads, RTB House, Google Ads y Jampp se
                             capturan aquí por fecha. Fuentes toma la inversión de esta vista.
@@ -181,7 +182,7 @@ function descargarCsv() {
                         </p>
                         <AvisoCostosApi />
                     </div>
-                    <div class="header-acciones">
+                    <div class="header-acciones" data-tour="medios-api">
                         <label class="btn-primary subir" :class="{ deshabilitado: subiendo }">
                             {{ subiendo ? 'Importando…' : 'Importar data.medios' }}
                             <input ref="archivo" type="file" accept=".csv,text/csv" :disabled="subiendo" @change="importar" />
@@ -194,7 +195,7 @@ function descargarCsv() {
                     </div>
                 </header>
 
-                <section v-if="mediosManuales.length" class="panel captura">
+                <section v-if="mediosManuales.length" class="panel captura" data-tour="medios-manual">
                     <h2 class="section-title">Agregar gasto <span class="origen manual mono">Manual</span></h2>
                     <p class="hint">Para los medios que todavía no tienen conexión. Puede ser por día o el total de un periodo en una sola fecha.</p>
                     <form class="captura-form" @submit.prevent="agregarGasto">
@@ -224,7 +225,7 @@ function descargarCsv() {
                 <p v-if="!meses.length" class="empty-note">Todavía no hay inversión importada para este país.</p>
 
                 <template v-else>
-                    <div class="resumen-filtros filtros">
+                    <div class="resumen-filtros filtros" data-tour="medios-filtros">
                         <FiltroDropdown label="Mes" :model-value="mes" :options="mesOpciones" @update:model-value="cambiarMes" />
                         <FiltroDropdown v-model="filtroMedio" label="Medio" :options="medioOpciones" />
                         <FiltroDropdown v-model="filtroMarca" label="Marca" :options="marcaOpciones" />
@@ -234,7 +235,7 @@ function descargarCsv() {
                         </div>
                     </div>
 
-                    <section class="section">
+                    <section class="section" data-tour="medios-por-medio">
                         <div class="section-header">
                             <h2 class="section-title">Por medio</h2>
                             <span class="section-count mono">{{ etiquetaMes(mes) }}</span>
@@ -276,7 +277,7 @@ function descargarCsv() {
                         <p class="hint">En Fuentes, la inversión de TaDa es la columna DTC (más lo sin clasificar); BRD es de las marcas (canal BI).</p>
                     </section>
 
-                    <section class="section">
+                    <section class="section" data-tour="medios-por-campania">
                         <div class="section-header">
                             <div class="section-header-titulo">
                                 <h2 class="section-title">Por campaña</h2>
