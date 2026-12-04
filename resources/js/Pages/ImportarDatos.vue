@@ -1,5 +1,5 @@
 <script setup>
-import { urlPais } from '@/rutas';
+import { urlPais, nombrePais } from '@/rutas';
 import { fechaCorta, hoyCdmx } from '@/fechas';
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
@@ -526,8 +526,8 @@ const resumenColumnas = computed(() => [
     { campo: 'plataforma', label: 'Plataforma' },
     { campo: 'funnel', label: 'Etapa' },
     ...(resumenAgrupar.value === 'arte' ? [{ campo: 'anuncios', label: 'Anuncios', num: true }] : []),
-    { campo: 'cost', label: 'Cost', num: true },
-    { campo: 'impressions', label: 'Impressions', num: true },
+    { campo: 'cost', label: 'Costo', num: true },
+    { campo: 'impressions', label: 'Impresiones', num: true },
     { campo: 'clicks', label: 'Clicks', num: true },
     { campo: 'installs', label: 'Installs', num: true },
     { campo: 'cpi', label: 'CPI', num: true },
@@ -618,14 +618,14 @@ onMounted(() => cargarResumen());
 </script>
 
 <template>
-    <Head :title="`Cargar datos — ${pais}`" />
+    <Head :title="`Cargar datos — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">Cargar datos</h1>
                     </div>
                 </header>
@@ -667,7 +667,7 @@ onMounted(() => cargarResumen());
                             </div>
                             <span v-if="apiMesBloqueado" class="date-range-error">{{ avisoMesBloqueado }}</span>
                             <span v-if="apiEsMesActual" class="date-range-nota">
-                                Mes en curso: los últimos días pueden estar subcontados -- AppsFlyer todavía está
+                                Mes en curso: los últimos días pueden estar subcontados — AppsFlyer todavía está
                                 recibiendo conversiones de esos días.
                             </span>
                         </div>
@@ -676,10 +676,10 @@ onMounted(() => cargarResumen());
                             <div class="import-col">
                                 <label for="apiNcTotalRealMetaInput" class="label-con-info">
                                     Venta real — Meta
-                                    <InfoTip etiqueta="Sobre la venta real">NC y Orders REALES del negocio para este mes (no los de AppsFlyer): se reparten entre los ads de Meta según su participación en AppsFlyer. CAC/CPO salen de acá, nunca del crudo de AppsFlyer.</InfoTip>
+                                    <InfoTip etiqueta="Sobre la venta real">NC y órdenes REALES del negocio para este mes (no los de AppsFlyer): se reparten entre los anuncios de Meta según su participación en AppsFlyer. CAC/CPO salen de acá, nunca del crudo de AppsFlyer.</InfoTip>
                                 </label>
                                 <input id="apiNcTotalRealMetaInput" v-model="apiNcTotalRealMeta" type="number" placeholder="NC total real (Meta)" min="0" step="1" />
-                                <input id="apiOrdersTotalRealMetaInput" v-model="apiOrdersTotalRealMeta" type="number" placeholder="Orders total real (Meta)" min="0" step="1" style="margin-top: 8px" />
+                                <input id="apiOrdersTotalRealMetaInput" v-model="apiOrdersTotalRealMeta" type="number" placeholder="Órdenes total real (Meta)" min="0" step="1" style="margin-top: 8px" />
                                 <span class="date-range-error">{{ avisoTotales(apiNcTotalRealMeta, apiOrdersTotalRealMeta) }}</span>
                             </div>
                             <div class="import-col">
@@ -688,7 +688,7 @@ onMounted(() => cargarResumen());
                                     <InfoTip etiqueta="Sobre la venta real">Mismo criterio, para los ads de TikTok: Meta y TikTok son cuentas distintas, cada una reparte SU PROPIO total, nunca uno compartido entre las dos.</InfoTip>
                                 </label>
                                 <input id="apiNcTotalRealTiktokInput" v-model="apiNcTotalRealTiktok" type="number" placeholder="NC total real (TikTok)" min="0" step="1" />
-                                <input id="apiOrdersTotalRealTiktokInput" v-model="apiOrdersTotalRealTiktok" type="number" placeholder="Orders total real (TikTok)" min="0" step="1" style="margin-top: 8px" />
+                                <input id="apiOrdersTotalRealTiktokInput" v-model="apiOrdersTotalRealTiktok" type="number" placeholder="Órdenes total real (TikTok)" min="0" step="1" style="margin-top: 8px" />
                                 <span class="date-range-error">{{ avisoTotales(apiNcTotalRealTiktok, apiOrdersTotalRealTiktok) }}</span>
                             </div>
                         </div>
@@ -753,7 +753,7 @@ onMounted(() => cargarResumen());
                         </div>
                         <span class="date-range-error">{{ rangoError }}</span>
                         <span class="date-range-nota">
-                            {{ esRangoParcialPreview ? 'Rango parcial: NC/CAC/Orders/CPO/CPI quedarán null -- no se pueden prorratear a un sub-rango.' : '' }}
+                            {{ esRangoParcialPreview ? 'Rango parcial: NC, CAC, órdenes, CPO y CPI quedarán vacíos. No se pueden prorratear a un sub-rango.' : '' }}
                         </span>
                     </div>
 
@@ -805,10 +805,10 @@ onMounted(() => cargarResumen());
                         <div class="import-col">
                             <label for="ncTotalRealMetaInput" class="label-con-info">
                                 Venta real — Meta
-                                <InfoTip etiqueta="Sobre la venta real">NC y Orders REALES del negocio para este rango (no los de AppsFlyer): se reparten entre los ads de Meta según su participación en AppsFlyer. CAC/CPO salen de acá, nunca del crudo de AppsFlyer.</InfoTip>
+                                <InfoTip etiqueta="Sobre la venta real">NC y órdenes REALES del negocio para este rango (no los de AppsFlyer): se reparten entre los anuncios de Meta según su participación en AppsFlyer. CAC/CPO salen de acá, nunca del crudo de AppsFlyer.</InfoTip>
                             </label>
                             <input id="ncTotalRealMetaInput" v-model="ncTotalRealMeta" type="number" placeholder="NC total real (Meta)" min="0" step="1" />
-                            <input id="ordersTotalRealMetaInput" v-model="ordersTotalRealMeta" type="number" placeholder="Orders total real (Meta)" min="0" step="1" style="margin-top: 8px" />
+                            <input id="ordersTotalRealMetaInput" v-model="ordersTotalRealMeta" type="number" placeholder="Órdenes total real (Meta)" min="0" step="1" style="margin-top: 8px" />
                             <span class="date-range-error">{{ avisoTotales(ncTotalRealMeta, ordersTotalRealMeta) }}</span>
                         </div>
                         <div class="import-col">
@@ -817,7 +817,7 @@ onMounted(() => cargarResumen());
                                 <InfoTip etiqueta="Sobre la venta real">Mismo criterio, para los ads de TikTok: Meta y TikTok son cuentas distintas, cada una reparte SU PROPIO total, nunca uno compartido entre las dos.</InfoTip>
                             </label>
                             <input id="ncTotalRealTiktokInput" v-model="ncTotalRealTiktok" type="number" placeholder="NC total real (TikTok)" min="0" step="1" />
-                            <input id="ordersTotalRealTiktokInput" v-model="ordersTotalRealTiktok" type="number" placeholder="Orders total real (TikTok)" min="0" step="1" style="margin-top: 8px" />
+                            <input id="ordersTotalRealTiktokInput" v-model="ordersTotalRealTiktok" type="number" placeholder="Órdenes total real (TikTok)" min="0" step="1" style="margin-top: 8px" />
                             <span class="date-range-error">{{ avisoTotales(ncTotalRealTiktok, ordersTotalRealTiktok) }}</span>
                         </div>
                     </div>
@@ -838,7 +838,7 @@ onMounted(() => cargarResumen());
                                 Importando en segundo plano ({{ progreso.porcentaje }}%{{ progreso.etapa ? ` · ${progreso.etapa}` : '' }}).
                                 <button type="button" class="link-progreso" @click="progreso.visible = true">Ver progreso</button>
                             </template>
-                            <template v-else-if="procesando">Procesando en background -- esto puede tardar unos minutos…</template>
+                            <template v-else-if="procesando">Procesando en segundo plano. Esto puede tardar unos minutos…</template>
                             <template v-else-if="!preview">Aún no se ha cargado nada.</template>
                             <template v-else-if="!resumen">Listo para importar.</template>
                             <template v-else>Importación completa.</template>
@@ -937,7 +937,7 @@ onMounted(() => cargarResumen());
                     <p v-if="resumenCargando" class="cols-hint">Cargando…</p>
                     <p v-else-if="resumenError" class="cols-hint" style="color: var(--coral)">{{ resumenError }}</p>
                     <p v-else-if="!resumenRangoMax" class="cols-hint">
-                        Este país todavía no tiene datos diarios cargados (resultados_diarios) -- disponible por ahora
+                        Este país todavía no tiene datos diarios cargados (resultados_diarios). Disponible por ahora
                         solo para los países con pipeline diario.
                     </p>
                     <p v-else-if="!resumenFilas.length" class="cols-hint">Sin datos para este rango de fechas con estos filtros.</p>

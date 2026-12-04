@@ -194,7 +194,7 @@ export function statsParaCard(c) {
             ];
         case 'LOY':
             return [
-                { label: 'Orders', value: formatNumber(c.orders) },
+                { label: 'Órdenes', value: formatNumber(c.orders) },
                 { label: 'CPO', value: formatMoney(c.cpo) },
                 { label: 'CTR', value: formatPercent(c.ctr) },
             ];
@@ -449,7 +449,7 @@ export function generarLectura(c, promedios) {
     if (malas.length === 0) {
         if (buenas.length === 0) return null;
         const lista = buenas.map((m) => LABEL_METRICA_LECTURA[m.campo]).join(', ');
-        return `Este anuncio rinde en línea o mejor que el promedio de su grupo en ${lista} -- sin un cuello de botella claro todavía.`;
+        return `Este anuncio rinde en línea o mejor que el promedio de su grupo en ${lista}. Sin un cuello de botella claro todavía.`;
     }
 
     const cuello = malas[0];
@@ -906,7 +906,7 @@ export function evaluarComparabilidad(cards) {
             avisos.push({
                 tipo: 'sin-datos',
                 card: it.card,
-                mensaje: `${nombreCorto(it.card)}: sin datos diarios de actividad real -- no se puede confirmar cuánto corrió.`,
+                mensaje: `${nombreCorto(it.card)}: sin datos diarios de actividad real. No se puede confirmar cuánto corrió.`,
             });
         } else if (it.declarado && it.diasReales < it.diasDeclarados) {
             avisos.push({
@@ -938,7 +938,7 @@ export function evaluarComparabilidad(cards) {
                 comparable: solapan,
                 motivo: solapan
                     ? `${nombreCorto(a.card)} y ${nombreCorto(b.card)} corrieron en simultáneo (${formatearRangoFecha(a.rango)} y ${formatearRangoFecha(b.rango)}).`
-                    : `${nombreCorto(a.card)} (${formatearRangoFecha(a.rango)}) y ${nombreCorto(b.card)} (${formatearRangoFecha(b.rango)}) no corrieron en simultáneo -- no son comparables.`,
+                    : `${nombreCorto(a.card)} (${formatearRangoFecha(a.rango)}) y ${nombreCorto(b.card)} (${formatearRangoFecha(b.rango)}) no corrieron en simultáneo. No son comparables.`,
             });
         }
     }

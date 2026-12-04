@@ -84,7 +84,7 @@ class TotpEnrollmentController extends Controller
             'codigos' => $codigosRecuperacion,
             'continuarA' => $pendiente ? route('login') : route('landing'),
             'mensajePendiente' => $pendiente
-                ? 'Tu cuenta quedó pendiente de aprobación -- vas a poder entrar apenas alguien de EPA confirme tu acceso.'
+                ? 'Tu cuenta quedó pendiente de aprobación. Vas a poder entrar apenas alguien de EPA confirme tu acceso.'
                 : null,
         ]);
     }

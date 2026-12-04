@@ -36,8 +36,8 @@
 
                 <table class="metricas">
                     <tr>
-                        <td><span class="k">Cost</span><span class="v">{{ $dinero($f['cost']) }}</span></td>
-                        <td><span class="k">Impressions</span><span class="v">{{ $numero($f['impressions']) }}</span></td>
+                        <td><span class="k">Costo</span><span class="v">{{ $dinero($f['cost']) }}</span></td>
+                        <td><span class="k">Impresiones</span><span class="v">{{ $numero($f['impressions']) }}</span></td>
                         <td><span class="k">Clicks</span><span class="v">{{ $numero($f['clicks']) }}</span></td>
                         <td><span class="k">CTR</span><span class="v">{{ $porcentaje($f['ctr']) }}</span></td>
                         <td><span class="k">CPM</span><span class="v">{{ $dinero($f['cpm']) }}</span></td>

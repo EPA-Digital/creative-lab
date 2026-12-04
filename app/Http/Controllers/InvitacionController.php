@@ -94,7 +94,7 @@ class InvitacionController extends Controller
         if ($usuario->estaPendienteDeAprobacion()) {
             return redirect()->route('login')->with(
                 'status',
-                'Tu cuenta quedó pendiente de aprobación -- vas a poder entrar apenas alguien de EPA confirme tu acceso.'
+                'Tu cuenta quedó pendiente de aprobación. Vas a poder entrar apenas alguien de EPA confirme tu acceso.'
             );
         }
 
@@ -122,7 +122,7 @@ class InvitacionController extends Controller
         if ($usuario->fresh()->estaPendienteDeAprobacion()) {
             return redirect()->route('login')->with(
                 'status',
-                'Tu cuenta quedó pendiente de aprobación -- vas a poder entrar apenas alguien de EPA confirme tu acceso.'
+                'Tu cuenta quedó pendiente de aprobación. Vas a poder entrar apenas alguien de EPA confirme tu acceso.'
             );
         }
 

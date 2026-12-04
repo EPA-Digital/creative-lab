@@ -204,7 +204,7 @@ class VideoCreativoService
             return false;
         }
         if (! self::hayFfmpeg()) {
-            Log::warning("ffmpeg no está instalado -- no se puede guardar el video del creativo {$creativo->id}.");
+            Log::warning("ffmpeg no está instalado. No se puede guardar el video del creativo {$creativo->id}.");
 
             return false;
         }

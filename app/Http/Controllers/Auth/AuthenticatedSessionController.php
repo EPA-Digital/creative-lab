@@ -46,7 +46,7 @@ class AuthenticatedSessionController extends Controller
 
                 return redirect()->route('login')->with(
                     'status',
-                    'Tu cuenta está pendiente de aprobación -- vas a poder entrar apenas alguien de EPA confirme tu acceso.'
+                    'Tu cuenta está pendiente de aprobación. Vas a poder entrar apenas alguien de EPA confirme tu acceso.'
                 );
             }
 

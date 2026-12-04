@@ -61,7 +61,7 @@ const submit = () => {
 
         <form v-else class="auth-form" @submit.prevent="submit">
             <p class="auth-status">
-                Ingresá tu correo, el código de tu app de autenticación (o un código de recuperación) y tu nueva contraseña.
+                Ingresa tu correo, el código de tu app de autenticación (o un código de recuperación) y tu nueva contraseña.
             </p>
 
             <div class="auth-field">

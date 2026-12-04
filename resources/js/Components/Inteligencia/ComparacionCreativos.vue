@@ -231,8 +231,8 @@ const comparabilidad = computed(() => evaluarComparabilidad(ordenados.value.map(
              sentido. Solo aparece si hay al menos un par con datos reales. -->
         <div v-if="comparabilidad.pares.length || comparabilidad.avisos.length" class="comparacion-comparabilidad" :class="{ 'comparacion-comparabilidad--ok': comparabilidad.todosComparables }">
             <p class="comparacion-comparabilidad-titulo">
-                <template v-if="comparabilidad.todosComparables">✓ Corrieron en simultáneo -- comparación válida</template>
-                <template v-else>⚠ Comparación con reservas -- no todos corrieron en simultáneo</template>
+                <template v-if="comparabilidad.todosComparables">✓ Corrieron en simultáneo. Comparación válida</template>
+                <template v-else>⚠ Comparación con reservas. No todos corrieron en simultáneo</template>
             </p>
             <ul class="comparacion-comparabilidad-lista">
                 <li v-for="(p, i) in comparabilidad.pares.filter((p) => p.comparable !== true)" :key="'par-' + i">{{ p.motivo }}</li>
@@ -264,7 +264,7 @@ const comparabilidad = computed(() => evaluarComparabilidad(ordenados.value.map(
                         <p class="resumen-card-titulo">{{ nombreCard(it).principal }}</p>
                         <p v-if="nombreCard(it).tecnico" class="resumen-card-tecnico mono">{{ nombreCard(it).tecnico }}</p>
                         <p class="resumen-card-meta">{{ it.card.plataforma === 'tiktok' ? 'TikTok Ads' : 'Meta Ads' }}</p>
-                        <p v-if="diasActivos(it)" class="resumen-card-vigencia" title="Aproximado: primer día con impresiones o costo real hasta el último -- no es el registro exacto de Meta">
+                        <p v-if="diasActivos(it)" class="resumen-card-vigencia" title="Aproximado: primer día con impresiones o costo real hasta el último. No es el registro exacto de Meta">
                             {{ diasActivos(it).dias }} días activos ({{ formatearRangoFecha(diasActivos(it).rango) }})
                         </p>
                     </div>
@@ -300,7 +300,7 @@ const comparabilidad = computed(() => evaluarComparabilidad(ordenados.value.map(
                         <p class="resumen-card-titulo">{{ nombreCard(it).principal }}</p>
                         <p v-if="nombreCard(it).tecnico" class="resumen-card-tecnico mono">{{ nombreCard(it).tecnico }}</p>
                         <p class="resumen-card-meta">{{ it.card.plataforma === 'tiktok' ? 'TikTok Ads' : 'Meta Ads' }}</p>
-                        <p v-if="diasActivos(it)" class="resumen-card-vigencia" title="Aproximado: primer día con impresiones o costo real hasta el último -- no es el registro exacto de Meta">
+                        <p v-if="diasActivos(it)" class="resumen-card-vigencia" title="Aproximado: primer día con impresiones o costo real hasta el último. No es el registro exacto de Meta">
                             {{ diasActivos(it).dias }} días activos ({{ formatearRangoFecha(diasActivos(it).rango) }})
                         </p>
                     </div>

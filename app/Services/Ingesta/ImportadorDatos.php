@@ -142,7 +142,7 @@ class ImportadorDatos
 
         $appIds = AppsflyerApp::where('pais_id', $pais->id)->pluck('app_id')->all();
         if (empty($appIds)) {
-            throw new InvalidArgumentException("{$pais->nombre} no tiene apps de AppsFlyer configuradas -- agrégalas en Ajustes para poder importar por API.");
+            throw new InvalidArgumentException("{$pais->nombre} no tiene apps de AppsFlyer configuradas. Agrégalas en Ajustes para poder importar por API.");
         }
 
         self::avisar($progreso, 3, 'Trayendo instalaciones y conversiones de AppsFlyer');
@@ -185,7 +185,7 @@ class ImportadorDatos
 
         $pais = Pais::where('codigo', $config['codigo'])->first();
         if (! $pais) {
-            throw new InvalidArgumentException("País \"{$config['codigo']}\" no existe en la tabla paises -- corré el PaisSeeder primero.");
+            throw new InvalidArgumentException("País \"{$config['codigo']}\" no existe en la base de datos. Hay que correr el PaisSeeder primero.");
         }
 
         return [$config, $pais];
@@ -194,7 +194,7 @@ class ImportadorDatos
     private static function validarRango(string $desde, string $hasta): void
     {
         if (substr($desde, 0, 7) !== substr($hasta, 0, 7)) {
-            throw new InvalidArgumentException('Desde y hasta deben caer en el mismo mes -- un resultado es por creativo y por mes (importá mes a mes).');
+            throw new InvalidArgumentException('Desde y hasta deben caer en el mismo mes: los resultados son por creativo y por mes (carga un mes a la vez).');
         }
         if ($desde > $hasta) {
             throw new InvalidArgumentException('Desde no puede ser después de Hasta.');

@@ -514,7 +514,7 @@ watch(() => props.creativo?.id, () => {
                             </div>
                             <p v-if="scoreDesglose.explicacion" class="modal-score-rendimiento-explicacion">{{ scoreDesglose.explicacion }}</p>
                             <p v-else class="modal-score-rendimiento-explicacion sin-dato">
-                                Compara {{ etiquetaFunnel(card.etapaFunnel, card.funnelPropio) || 'este creativo' }} contra la media de su grupo ({{ paisLabel }} · {{ tipoCuentaLabel }}) -- todavía sin un cuello de botella claro.
+                                Compara {{ etiquetaFunnel(card.etapaFunnel, card.funnelPropio) || 'este creativo' }} contra la media de su grupo ({{ paisLabel }} · {{ tipoCuentaLabel }}). Todavía sin un cuello de botella claro.
                             </p>
                             <p v-if="volumenComparado" class="modal-score-rendimiento-volumen mono">
                                 {{ formatNumeroExacto(card.installs) }} instalaciones · media del grupo: {{ formatNumeroExacto(promedios.installs) }}

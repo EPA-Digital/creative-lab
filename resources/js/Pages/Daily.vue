@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import AvisoCostosApi from '@/Components/AvisoCostosApi.vue';
 import { ref, computed, reactive, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
@@ -240,15 +241,15 @@ const regiones = computed(() => {
 const METAS = [
     { campo: 'meta_installs', label: 'Installs', real: 'installs' },
     { campo: 'meta_nc', label: 'New Customers', real: 'nc' },
-    { campo: 'meta_orders', label: 'Orders', real: 'orders' },
+    { campo: 'meta_orders', label: 'Órdenes', real: 'orders' },
 ];
 
 // --- KPIs por campaña: KPI · llevamos · alcanzado · gráfico (como la hoja) -------
 const metricasKpi = computed(() => [
     { k: 'installs', kpi: 'kpi_installs', label: 'Instalaciones', corto: 'Installs' },
-    { k: 'nc', kpi: 'kpi_nc', label: 'First orders (NC)', corto: 'NC' },
+    { k: 'nc', kpi: 'kpi_nc', label: 'Primeras órdenes (NC)', corto: 'NC' },
     ...(masMetricas.value ? [{ k: 'recompras', kpi: 'kpi_recompras', label: 'Recompras', corto: 'Recompras' }] : []),
-    { k: 'orders', kpi: 'kpi_orders', label: 'Orders', corto: 'Orders' },
+    { k: 'orders', kpi: 'kpi_orders', label: 'Órdenes', corto: 'Órdenes' },
 ]);
 /** Alcance contra el ideal al día de corte (para el semáforo); null si no hay KPI. */
 const alcance = (real, kpi) => (kpi ? real / kpi - props.fechas.ideal : null);
@@ -277,7 +278,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
 </script>
 
 <template>
-    <Head :title="`Daily ${variosTipos ? nombreTipo + ' ' : ''}— ${pais}`" />
+    <Head :title="`Daily ${variosTipos ? nombreTipo + ' ' : ''}— ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="daily">
         <div class="page" :class="{ 'con-flechas': variosTipos }">
@@ -285,7 +286,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <div class="titulo-fila">
                             <h1 class="title">Daily</h1>
                             <span v-if="variosTipos" class="tipo-marca mono" :class="tipo">{{ nombreTipo }}</span>
@@ -463,7 +464,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                                 <div class="tm-resultados">
                                     <div><span class="kpi-label">Installs</span><b class="num">{{ entero(b.installs) }}</b></div>
                                     <div><span class="kpi-label">NC</span><b class="num">{{ entero(b.nc) }}</b></div>
-                                    <div><span class="kpi-label">Orders</span><b class="num">{{ entero(b.orders) }}</b></div>
+                                    <div><span class="kpi-label">Órdenes</span><b class="num">{{ entero(b.orders) }}</b></div>
                                 </div>
                             </div>
                         </div>
@@ -565,7 +566,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                                             <th>CPC</th>
                                             <th>CPM</th>
                                             <th title="NC / Installs">OR</th>
-                                            <th title="Orders / Clicks">CR</th>
+                                            <th title="Órdenes / Clicks">CR</th>
                                             <th title="Installs / Clicks">IR</th>
                                             <th class="izq">Región</th>
                                             <th class="izq">Responsable</th>

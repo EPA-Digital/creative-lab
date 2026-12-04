@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import AvisoCostosApi from '@/Components/AvisoCostosApi.vue';
 import { ref, computed, reactive } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
@@ -164,14 +165,14 @@ function descargarCsv() {
 </script>
 
 <template>
-    <Head :title="`Medios data — ${pais}`" />
+    <Head :title="`Medios data — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="medios-data">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">Medios data</h1>
                         <p class="subtitle">
                             Gasto por medio y campaña. Facebook y TikTok llegan por API; Apple Search Ads, RTB House, Google Ads y Jampp se

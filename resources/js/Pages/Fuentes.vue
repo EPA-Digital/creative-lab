@@ -1,4 +1,5 @@
 <script setup>
+import { nombrePais } from '@/rutas';
 import { ref, computed, reactive, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
@@ -177,7 +178,7 @@ const kpis = computed(() => {
         { label: 'CPO', origen: 'calc', valor: usd2(m.cpoR), d: delta(m.cpoR, q?.cpoR, true), sub: `AppsFlyer: ${usd2(m.cpoA)}`, foot: `Inversión ÷ órdenes (${baseTxt})` },
         { label: 'CAC', origen: 'calc', valor: usd2(m.cacR), d: delta(m.cacR, q?.cacR, true), sub: `AppsFlyer: ${usd2(m.cacA)}`, foot: `Inversión ÷ new customers (${baseTxt})` },
         { label: 'CPI', origen: 'auto', valor: usd2(m.cpi), d: delta(m.cpi, q?.cpi, true), sub: `Paid EPA: ${nf(m.iP)} instalaciones`, foot: `Inversión ÷ instalaciones (${baseTxt})` },
-        { label: 'Onboarding rate', origen: realN ? 'calc' : 'auto', valor: pc(m.obR), d: delta(m.obR, q?.obR, false, true), sub: `AppsFlyer: ${pc(m.obA)}`, foot: 'NC TaDa Performance ÷ instalaciones TaDa Performance' },
+        { label: 'Tasa de onboarding', origen: realN ? 'calc' : 'auto', valor: pc(m.obR), d: delta(m.obR, q?.obR, false, true), sub: `AppsFlyer: ${pc(m.obA)}`, foot: 'NC TaDa Performance ÷ instalaciones TaDa Performance' },
         { label: '% participación', origen: 'calc', valor: pc(m.pO), d: delta(m.pO, q?.pO, false, true), sub: `NC: ${pc(m.pN)} · Instalaciones: ${pc(m.pI)}`, foot: `Órdenes de: ${seleccion.value.join(', ') || 'ninguno'}` },
     ];
 });
@@ -371,14 +372,14 @@ function mover(paso) {
 </script>
 
 <template>
-    <Head :title="`Fuentes — ${pais}`" />
+    <Head :title="`Fuentes — ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="fuentes">
         <div class="page">
             <div class="page-inner">
                 <header class="header">
                     <div>
-                        <p class="eyebrow mono">{{ pais }}</p>
+                        <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">Fuentes</h1>
                         <p class="subtitle">Venta real por canal: el total del negocio se reparte con el mix de AppsFlyer, y de ahí a los anuncios.</p>
                     </div>

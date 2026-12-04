@@ -296,7 +296,7 @@ class EnriquecedorCostosTiktok
                         $this->acumularConjunto($ad);
                     }
                 } catch (Throwable $e) {
-                    Log::warning('No se pudo traer nombre/video para una tanda de '.count($tanda)." ad(s) -- el costo se guarda igual: {$e->getMessage()}");
+                    Log::warning('No se pudo traer nombre/video para una tanda de '.count($tanda)." ad(s). El costo se guarda igual: {$e->getMessage()}");
                 }
             }
 
@@ -319,7 +319,7 @@ class EnriquecedorCostosTiktok
 
                 $totalPage = $data['page_info']['total_page'] ?? 1;
             } catch (Throwable $e) {
-                Log::warning("No se pudo traer nombre/video de la página {$page} de ads (de ".($totalPage ?? '?').") -- el costo se guarda igual, esta página queda sin nombre/imagen, las demás siguen: {$e->getMessage()}");
+                Log::warning("No se pudo traer nombre/video de la página {$page} de ads (de ".($totalPage ?? '?')."). El costo se guarda igual, esta página queda sin nombre/imagen, las demás siguen: {$e->getMessage()}");
                 if ($totalPage === null) {
                     break;
                 }
@@ -471,7 +471,7 @@ class EnriquecedorCostosTiktok
                     $encontrados[$ad['ad_id']] = true;
                 }
             } catch (Throwable $e) {
-                Log::warning('No se pudo confirmar si una tanda de '.count($chunk)." ad(s) sigue existiendo en TikTok (rate limit u otro error de la API) -- no se reclasifica ninguno de esta tanda: {$e->getMessage()}");
+                Log::warning('No se pudo confirmar si una tanda de '.count($chunk)." ad(s) sigue existiendo en TikTok (rate limit u otro error de la API). No se reclasifica ninguno de esta tanda: {$e->getMessage()}");
                 foreach ($chunk as $id) {
                     $encontrados[$id] = true;
                 }
