@@ -36,6 +36,11 @@ class AsistenteService
         'venta_real' => 'Revisando venta real',
         'control_gasto' => 'Revisando control de gasto',
         'gasto_hoy' => 'Revisando el gasto del día',
+        'optimizaciones' => 'Revisando optimizaciones',
+        'comparar_paises' => 'Comparando países',
+        'creativos_vs_media' => 'Comparando contra la media',
+        'weekly' => 'Revisando el Weekly',
+        'fuentes' => 'Revisando fuentes',
         'historial_cambios' => 'Revisando historial de cambios',
     ];
 

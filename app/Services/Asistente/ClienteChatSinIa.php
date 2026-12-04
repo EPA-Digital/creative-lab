@@ -39,20 +39,31 @@ class ClienteChatSinIa implements ClienteChat
 
     private const ETIQUETA_BASE = ['nc' => 'NC', 'ordenes' => 'órdenes', 'installs' => 'installs', 'impresiones' => 'impresiones'];
 
+    /** "Mejor" o "peor" sin métrica: por volumen y por costo, según la etapa. */
+    private const CRITERIOS = [
+        'AWA' => ['impresiones', 'cpm'], 'CONS' => ['installs', 'cpi'], 'CNV' => ['nc', 'cac'], 'LOY' => ['ordenes', 'cpo'], '' => ['nc', 'cac'],
+    ];
+
     public function responder(array $system, array $mensajes, array $herramientas, callable $alTexto): array
     {
         $ultimo = end($mensajes);
 
         // Segunda vuelta: ya llegó el resultado de la consulta.
         if (is_array($ultimo['content']) && ($ultimo['content'][0]['type'] ?? null) === 'tool_result') {
-            $pedida = collect($mensajes[count($mensajes) - 2]['content'])->firstWhere('type', 'tool_use');
-            $resultado = $ultimo['content'][0];
-            $datos = json_decode((string) $resultado['content'], true) ?? [];
-            $texto = ($resultado['is_error'] ?? false)
-                ? ($datos['error'] ?? 'No pude obtener ese dato.')
-                : $this->formatear($pedida['name'], (array) ($pedida['input'] ?? []), $datos);
+            $pedidas = collect($mensajes[count($mensajes) - 2]['content'])->where('type', 'tool_use')->keyBy('id');
+            $partes = [];
+            foreach ($ultimo['content'] as $resultado) {
+                $pedida = $pedidas[$resultado['tool_use_id'] ?? ''] ?? $pedidas->first();
+                $datos = json_decode((string) $resultado['content'], true) ?? [];
+                $partes[] = [
+                    'nombre' => $pedida['name'],
+                    'input' => (array) ($pedida['input'] ?? []),
+                    'datos' => $datos,
+                    'error' => ($resultado['is_error'] ?? false) ? ($datos['error'] ?? 'No pude obtener ese dato.') : null,
+                ];
+            }
 
-            return $this->texto($texto, $alTexto);
+            return $this->texto($this->combinar($partes), $alTexto);
         }
 
         $pregunta = (string) $ultimo['content'];
@@ -63,10 +74,16 @@ class ClienteChatSinIa implements ClienteChat
         if ($nombre === null) {
             return $this->texto($this->ayuda($esEpa), $alTexto);
         }
+        if ($nombre === '__texto') {
+            return $this->texto($input, $alTexto);
+        }
+
+        // Varias consultas a la vez (mejor por volumen y por costo; plan y gasto de hoy).
+        $llamadas = $nombre === '__varias' ? $input : [[$nombre, $input]];
 
         return [
             'stop_reason' => 'tool_use',
-            'content' => [['type' => 'tool_use', 'id' => 'basico_'.Str::random(8), 'name' => $nombre, 'input' => $input]],
+            'content' => array_map(fn ($l, $i) => ['type' => 'tool_use', 'id' => "basico_{$i}_".Str::random(6), 'name' => $l[0], 'input' => $l[1]], $llamadas, array_keys($llamadas)),
             'usage' => [],
         ];
     }
@@ -84,15 +101,95 @@ class ClienteChatSinIa implements ClienteChat
         // ranking de Ecuador por CPO).
         $a = ' '.Str::lower(Str::ascii($antes)).' ';
         $base = array_filter(['pais' => $this->pais($t) ?? $this->pais($a), 'mes' => $this->mes($t)]);
+        $sinMes = array_diff_key($base, ['mes' => 1]);
+
+        // Glosario ("¿qué es el CAC?", "¿qué significa catálogo dinámico?").
+        if (preg_match('/\\b(que es|que son|que significa|que significan|significado|que quiere decir|definicion|define)\\b/', $t) && ($glosario = $this->glosario($t))) {
+            return ['__texto', $glosario];
+        }
+        // Varios países ("¿qué país tiene mejor CAC?", "compara Ecuador y Panamá").
+        if (count($this->paisesEn($t)) >= 2 || preg_match('/\\b(que|cual) pais|entre paises|por pais|todos los paises/', $t)) {
+            return ['comparar_paises', array_filter(['mes' => $base['mes'] ?? null])];
+        }
+        // Sobre / bajo la media, qué apagar o renovar, y el porqué de un creativo.
+        $media = preg_match('/\b(sobre|arriba|encima|bajo|debajo|abajo|en) (de )?la media|(mejor|peor)(es)? que (la )?media|benchmark/', $t);
+        $apagar = preg_match('/\bapagar\b|\brenovar\b|a mejorar|fatiga|cambiar (de |los )?creativ/', $t);
+        if ($media || $apagar) {
+            $calificacion = match (true) {
+                (bool) preg_match('/\b(bajo|debajo|abajo) (de )?la media|peor(es)? que (la )?media/', $t), (bool) $apagar => 'malo',
+                (bool) preg_match('/\b(sobre|arriba|encima) (de )?la media|mejor(es)? que (la )?media/', $t) => 'bueno',
+                (bool) preg_match('/\ben la media/', $t) => 'promedio',
+                default => null,
+            };
+            $nombre = $this->arte($pregunta);
+            // "¿Por qué X sale bajo la media?": la explicación de ese creativo.
+            if ($nombre) {
+                return ['creativos_vs_media', [...$base, 'nombre' => $nombre]];
+            }
+
+            return ['creativos_vs_media', array_filter([...$base, 'calificacion' => $calificacion, 'vista' => $apagar ? 'apagar' : null])];
+        }
+        // Lo de un creativo por día ("el mejor creativo ayer"): los resultados son por mes.
+        if (preg_match('/creativ|anuncio|\\barte\\b/', $t) && preg_match('/\\b(ayer|hoy|por dia)\\b/', $t)) {
+            return $this->rankingDoble($t, $base, ['nota_dia' => true]);
+        }
 
         // Lo de EPA se reconoce para todos: si un cliente lo pide, la
         // consulta le responde que no tiene acceso.
         if (preg_match('/\b(carga|cargas|cargue|importacion|importaciones|csv)\b/', $t)) {
             return ['estado_cargas', array_diff_key($base, ['mes' => 1])];
         }
+        if (preg_match('/hasta que (fecha|dia)|fecha de corte|ultimo dato|datos de costo|que tan actualizad|ultima actualizacion/', $t)) {
+            return ['control_gasto', [...$sinMes, 'vista' => 'cortes']];
+        }
+        if (preg_match('/optimizacion/', $t)) {
+            return ['optimizaciones', array_filter([...$base, 'vista' => preg_match('/\\bquien/', $t) ? 'quien' : null])];
+        }
+        if (preg_match('/historial|quien cambio|quien modifico|\\bcambios? (hubo|se hicieron|hicieron|en)\\b|que cambios/', $t)) {
+            return ['historial_cambios', array_filter([...$sinMes, 'limite' => 40, 'medio' => $this->plataforma($t), 'dias' => preg_match('/semana/', $t) ? 7 : null])];
+        }
+        if (preg_match('/en pausa|pausadas|pendientes?\\b|\\bstatus|estatus|inactiv/', $t)) {
+            return ['control_gasto', [...$sinMes, 'vista' => 'status']];
+        }
+        if (preg_match('/cuanto (llevamos|van|hemos|vamos|se ha)|cuanto (nos |le )?queda|presupuesto (restante|que queda)|contra (el )?plan|vs (el )?plan|\\bmetas\\b|la meta de|daily sugerido|sugerido/', $t) && ! $this->campania($pregunta)) {
+            return ['control_gasto', array_filter([...$sinMes, 'vista' => 'mes', 'medio' => $this->plataforma($t)])];
+        }
+        if (preg_match('/sobregir|subgir|sobre ?ejecut|sub ?ejecut|\\britmo\\b|pacing|daily ideal/', $t) && ! $this->campania($pregunta)) {
+            return ['control_gasto', [...$sinMes, 'vista' => 'ritmo']];
+        }
         // Campañas que se apagaron o encendieron, según su gasto diario.
-        if (preg_match('/se apag|apago|apagaron|apagada|encendi|encendio|encendieron|prendi|prendieron|pausad|reactiv|dejo de gastar|dejaron de gastar|empezo a gastar|empezaron a gastar/', $t)) {
+        if (preg_match('/se apag|apago|apagaron|apagada|encendi|encendio|encendieron|prendi|prendieron|reactiv|dejo de gastar|dejaron de gastar|empezo a gastar|empezaron a gastar/', $t)) {
             return ['control_gasto', [...array_diff_key($base, ['mes' => 1]), 'vista' => 'cambios']];
+        }
+        // Conjuntos de anuncios, o lo que más gastó en la última hora.
+        if (preg_match('/conjunto|\bad ?sets?\b|grupos? de anuncios|ultima hora/', $t)) {
+            return ['gasto_hoy', array_filter([...$sinMes, 'dia' => 'hoy', 'agrupar' => 'conjunto', 'campania' => $this->campania($pregunta)])];
+        }
+        // El mejor día por campaña (Weekly diario por campaña).
+        if (preg_match('/(dia|dias) con mas|mejor dia|dia (que|en que) mas/', $t)) {
+            return ['weekly', array_filter([...$base, 'vista' => 'dias'])];
+        }
+        // Semana contra semana.
+        if (preg_match('/semana pasada|semana anterior|ultima semana completa|\bweekly\b|semana contra|semana vs/', $t) && ! preg_match('/cambio|historial/', $t)) {
+            return ['weekly', $sinMes];
+        }
+        // AppsFlyer por canal: paid contra orgánico, funnel, installs.
+        if (preg_match('/\bcanal|organic|\bpaid\b|fuentes?\b|funnel de|install a|a orden|onboarding|appsflyer/', $t) && ! preg_match('/hasta que|corte/', $t)) {
+            return ['fuentes', array_filter([...$base, 'vista' => match (true) {
+                (bool) preg_match('/funnel|install a|a orden|onboarding/', $t) => 'funnel',
+                (bool) preg_match('/medios|plataforma|coinciden/', $t) => 'af_medios',
+                default => null,
+            }])];
+        }
+        // Lo que una campaña DEBE gastar hoy (plan del Daily) y lo que lleva.
+        $campania = $this->campania($pregunta);
+        if ($campania && preg_match('/debe gastar|deberia gastar|tiene que gastar|debe de gastar|daily|planead|ideal|ritmo|pacing|presupuesto.*\\b(hoy|dia)\\b|\\b(hoy|dia)\\b.*presupuesto/', $t)) {
+            $sinMes = array_diff_key($base, ['mes' => 1]);
+
+            return ['__varias', [
+                ['control_gasto', [...$sinMes, 'campania' => $campania, 'vista' => 'plan']],
+                ['gasto_hoy', [...$sinMes, 'dia' => 'hoy', 'campania' => $campania]],
+            ]];
         }
         // El gasto de hoy o de ayer (de las plataformas, actualizado cada hora),
         // de una campaña si la nombra.
@@ -104,18 +201,17 @@ class ClienteChatSinIa implements ClienteChat
             ])];
         }
         // Una campaña en particular ("¿cuánto presupuesto está gastando FB-AWARENESS-INT?").
-        $campania = $this->campania($pregunta);
         if ($campania && preg_match('/presupuesto|budget|gast|invers|como va|rinde|resultados|alerta/', $t)) {
             return ['control_gasto', [...array_diff_key($base, ['mes' => 1]), 'campania' => $campania, 'vista' => 'campania']];
         }
-        if (preg_match('/alerta|control de gasto|presupuesto|budget|ultimos 7|ultima semana/', $t)) {
+        if (preg_match('/alerta/', $t)) {
+            return ['control_gasto', [...array_diff_key($base, ['mes' => 1]), 'vista' => 'alertas']];
+        }
+        if (preg_match('/control de gasto|presupuesto|budget|ultimos 7|ultima semana/', $t)) {
             return ['control_gasto', array_diff_key($base, ['mes' => 1])];
         }
         if (preg_match('/venta real|conciliacion|cuadra|cuadran/', $t)) {
             return ['venta_real', $base];
-        }
-        if (preg_match('/historial|quien cambio|quien modifico|cambios/', $t)) {
-            return ['historial_cambios', array_diff_key($base, ['mes' => 1])];
         }
         if (preg_match('/que meses|meses (hay|disponibles|con datos)/', $t)) {
             return ['meses_disponibles', array_diff_key($base, ['mes' => 1])];
@@ -145,6 +241,10 @@ class ClienteChatSinIa implements ClienteChat
         }
 
         if (preg_match('/\b(mejor|mejores|peor|peores|top|ranking|mas alto|mas altos|mas bajo|mas bajos|mayor|mayores|menor|menores|mas caro|mas caros|mas barato|mas baratos)\b/', $t)) {
+            // "El mejor/peor" sin métrica: dos respuestas, por volumen y por costo.
+            if ($metrica === null && preg_match('/\\b(mejor|mejores|peor|peores|top)\\b/', $t)) {
+                return $this->rankingDoble($t, $base);
+            }
             $metrica ??= 'cac';
             $esCosto = in_array($metrica, ['cac', 'cpo', 'cpi', 'cpm'], true);
             $peores = preg_match('/\bpeor|\bpeores/', $t)
@@ -159,6 +259,25 @@ class ClienteChatSinIa implements ClienteChat
                 'funnel' => $this->funnel($t),
                 'limite' => $this->cuantos($t),
             ])];
+        }
+
+        // Meta contra TikTok.
+        if (preg_match('/(meta|facebook).*(tiktok)|(tiktok).*(meta|facebook)|por plataforma|plataformas/', $t)) {
+            return ['resumen_mes', [...$base, 'vista' => 'plataformas']];
+        }
+        // "¿Cómo le fue a Catálogo Octubre…?": un creativo, mes a mes.
+        if (preg_match('/le (fue|va) (a|al)\\s+(?:creativo\\s+|arte\\s+)?(.+?)(?:\\s+en\\s+|\\s+de\\s+|\\?|$)/iu', $pregunta, $m) && mb_strlen(trim($m[3])) >= 3) {
+            return ['buscar_creativos', [...$sinMes, 'texto' => trim($m[3]), 'meses' => 3]];
+        }
+        // Dos creativos ("compara Caballero-TADI contra Caballero-Embrujamos").
+        if (preg_match('/compar/', $t) && ($par = $this->dosNombres($pregunta))) {
+            return ['__varias', [
+                ['buscar_creativos', [...$sinMes, 'texto' => $par[0], 'meses' => 2]],
+                ['buscar_creativos', [...$sinMes, 'texto' => $par[1], 'meses' => 2]],
+            ]];
+        }
+        if (preg_match('/\\bcreativos?\\b/', $t) && isset($base['mes'])) {
+            return $this->rankingDoble($t, $base);
         }
 
         $arte = $this->arte($pregunta);
@@ -271,7 +390,7 @@ class ClienteChatSinIa implements ClienteChat
             'cpi' => '/\bcpi\b|costo por (instal|install)/',
             'ctr' => '/\bctr\b/',
             'cpm' => '/\bcpm\b/',
-            'nc' => '/\bnc\b|new customers?|clientes nuevos|nuevos clientes/',
+            'nc' => '/\bnc\b|new\s*c\w*mers?|clientes? nuevos?|nuevos? clientes?/',
             'ordenes' => '/ordenes|pedidos|\borders\b/',
             'installs' => '/installs?|instalaciones/',
             'impresiones' => '/impresiones|alcance/',
@@ -321,7 +440,8 @@ class ClienteChatSinIa implements ClienteChat
                 }
             }
         }
-        if (preg_match('/\b(creativo|arte|anuncio|ad)\s+(?:de\s+|del\s+|llamado\s+)?([\p{L}0-9_-]{3,})/iu', $pregunta, $m)) {
+        if (preg_match('/\\b(creativo|arte|anuncio|ad)\\s+(?:de\\s+|del\\s+|llamado\\s+)?([\\p{L}0-9_-]{3,})/iu', $pregunta, $m)
+            && ! in_array(Str::lower(Str::ascii($m[2])), ['esta', 'estan', 'tuvo', 'tiene', 'fue', 'que', 'con', 'mas', 'menos', 'del', 'los', 'las', 'sale', 'salio', 'debo', 'deberia', 'funciona', 'trajo', 'tuvieron', 'para', 'por', 'dinamico'], true)) {
             return $m[2];
         }
 
@@ -334,7 +454,12 @@ class ClienteChatSinIa implements ClienteChat
     {
         return match ($consulta) {
             'ranking_creativos' => $this->fRanking($d, $input),
-            'resumen_mes' => ($input['comparar'] ?? false) && $d['mes_anterior'] ? $this->fComparacionMeses($d, $input['destacar'] ?? null) : $this->fResumen($d),
+            'resumen_mes' => ($input['vista'] ?? null) === 'plataformas' ? $this->fPlataformas($d) : (($input['comparar'] ?? false) && $d['mes_anterior'] ? $this->fComparacionMeses($d, $input['destacar'] ?? null) : $this->fResumen($d)),
+            'optimizaciones' => $this->fOptimizaciones($d, $input),
+            'comparar_paises' => $this->fPaises($d),
+            'creativos_vs_media' => $this->fMedia($d, $input),
+            'weekly' => ($input['vista'] ?? null) === 'dias' ? $this->fMejorDia($d) : $this->fWeekly($d),
+            'fuentes' => $this->fFuentes($d, $input),
             'buscar_creativos' => $this->fBuscar($d),
             'comparar_meses' => $this->fComparar($d),
             'meses_disponibles' => "Meses con datos en **{$d['pais']}**: ".implode(', ', array_map(fn ($m) => $this->mesLegible($m), $d['meses'])).'.',
@@ -342,11 +467,16 @@ class ClienteChatSinIa implements ClienteChat
             'venta_real' => $this->fVentaReal($d),
             'control_gasto' => match ($input['vista'] ?? null) {
                 'cambios' => $this->fCambiosCampanias($d),
-                'campania' => $this->fCampania($d),
+                'campania', 'plan' => $this->fCampania($d),
+                'alertas' => $this->fAlertas($d),
+                'cortes' => $this->fCortes($d),
+                'mes' => $this->fMesContraPlan($d),
+                'ritmo' => $this->fRitmo($d),
+                'status' => $this->fStatus($d),
                 default => $this->fControl($d),
             },
             'gasto_hoy' => $this->fGastoHoy($d),
-            'historial_cambios' => $this->fHistorial($d),
+            'historial_cambios' => $this->fHistorial($d, $input),
             default => 'Listo.',
         };
     }
@@ -359,19 +489,29 @@ class ClienteChatSinIa implements ClienteChat
             .($filtros ? ' ('.implode(', ', $filtros).')' : '').'.';
 
         if ($d['creativos'] === []) {
-            return $cabeza."\n\nNingún creativo cumple esos filtros.";
+            $vm = $d['volumen_minimo'] ?? null;
+
+            return $cabeza."\n\n".(($vm && ($d['creativos_con_dato'] ?? 0) > 0)
+                ? ($d['creativos_con_dato'] === 1 ? 'Hay 1 creativo con dato, pero no llegó' : "Hay {$d['creativos_con_dato']} creativos con dato, pero ninguno llegó")." a {$this->minimoTexto($vm)}, así que el {$etiqueta} no sería confiable."
+                : 'No hay creativos con datos con esos filtros.');
         }
 
         // Pidió uno solo ("el mejor"): una frase, no una tabla.
         if (($input['limite'] ?? null) === 1) {
             $c = $d['creativos'][0];
-            $claves = array_values(array_unique([$d['metrica'], 'gasto', 'nc', 'ordenes', 'cac', 'ctr']));
+            // Las métricas de su etapa (en Awareness no tiene caso mostrar NC ni CAC), sin vacíos.
+            $deEtapa = self::CRITERIOS[$input['funnel'] ?? ''] ?? null;
+            $claves = array_values(array_filter(
+                array_unique([$d['metrica'], 'gasto', ...(isset($input['funnel']) ? $deEtapa : ['nc', 'ordenes', 'cac']), 'ctr']),
+                fn ($k) => ($c[$k] ?? null) !== null,
+            ));
             $quien = $d['orden'] === 'mejores' ? 'mejor' : 'peor';
-            $nota = ($d['volumen_minimo'] ?? null) ? "\n\n_Entre {$d['creativos_considerados']} creativos con al menos ".number_format($d['volumen_minimo']['valor']).' '.self::ETIQUETA_BASE[$d['volumen_minimo']['base']].'. Pide "los 5 mejores" para ver más._' : '';
+            $vm = $d['volumen_minimo'] ?? null;
+            $nota = $vm ? "\n\n_".($d['creativos_considerados'] === 1 ? 'Es el único' : "Entre {$d['creativos_considerados']} creativos").' con al menos '.$this->minimoTexto($vm).'._' : '';
 
             return "El {$quien} creativo por **{$etiqueta}** en **{$d['pais']}**, {$this->mesLegible($d['mes'])}".($filtros ? ' ('.implode(', ', $filtros).')' : '')
                 .", fue **{$c['arte']}** (".ucfirst((string) $c['plataforma'])." · {$c['funnel']}): "
-                .implode(', ', array_map(fn ($k) => (self::ETIQUETA_METRICA[$k] ?? $k).' '.$this->valor($k, $c[$k]), $claves)).'.'.$nota;
+                .implode(', ', array_map(fn ($k) => (self::ETIQUETA_METRICA[$k] ?? $k).' '.($k === $d['metrica'] ? '**'.$this->valor($k, $c[$k]).'**' : $this->valor($k, $c[$k])), $claves)).'.'.$nota;
         }
 
         $columnas = array_values(array_unique([$d['metrica'], 'gasto', 'nc', 'cac']));
@@ -379,7 +519,7 @@ class ClienteChatSinIa implements ClienteChat
         foreach ($d['creativos'] as $i => $c) {
             $filas[] = [(string) ($i + 1), $c['arte'] ?? $c['nombre'] ?? '—', ucfirst((string) $c['plataforma']), $c['funnel'], ...array_map(fn ($k) => $this->valor($k, $c[$k]), $columnas)];
         }
-        $nota = ($d['volumen_minimo'] ?? null) ? "\n\n_Solo creativos con al menos ".number_format($d['volumen_minimo']['valor']).' '.self::ETIQUETA_BASE[$d['volumen_minimo']['base']]." (2% del total o más), para que el {$etiqueta} sea confiable._" : '';
+        $nota = ($d['volumen_minimo'] ?? null) ? "\n\n_Solo creativos con al menos ".$this->minimoTexto($d['volumen_minimo']).' (2% del total o más), para que la comparación sea justa._' : '';
 
         return $cabeza." De {$d['creativos_considerados']} creativos con dato.\n\n"
             .$this->tabla(['#', 'Arte', 'Plataforma', 'Funnel', ...array_map(fn ($k) => Str::ucfirst(self::ETIQUETA_METRICA[$k] ?? $k), $columnas)], $filas).$nota;
@@ -590,24 +730,20 @@ class ClienteChatSinIa implements ClienteChat
 
     private function fControl(array $d): string
     {
-        $texto = "**Control de gasto de {$d['pais']}** al {$d['corte']}.\n\n";
-        if ($d['alertas'] === []) {
-            $texto .= "Sin alertas abiertas.\n";
-        } else {
-            $texto .= '**Alertas ('.count($d['alertas'])."):**\n";
-            foreach (array_slice($d['alertas'], 0, 10) as $a) {
-                $texto .= "- {$a['titulo']}".(isset($a['campania']) ? " — {$a['campania']}" : '').(isset($a['medio']) ? " ({$a['medio']})" : '').($a['revisada_por'] ? " · revisada por {$a['revisada_por']}" : '')."\n";
-            }
-        }
+        $texto = "**Control de gasto de {$d['pais']}** al {$this->fechaLegible($d['corte'])}.\n\n".$this->alertasAgrupadas($d, 5)."\n";
 
         $filas = array_map(fn ($c) => [
-            $c['nombre'] ?: $c['campania'], (string) $c['medio'],
+            $this->corto($c['nombre'], $c['campania']), (string) $c['medio'],
             $this->valor('gasto', $c['ultimos_7_dias']['gasto']), $this->valor('gasto', $c['mes_al_corte']['gasto']),
             $this->valor('nc', $c['mes_al_corte']['nc']), $this->valor('cac', $c['mes_al_corte']['cac']),
             $c['budget'] ? $this->valor('gasto', $c['budget']) : '—',
         ], array_slice($d['campanias'], 0, 10));
 
-        return $texto."\n**Campañas con más gasto en el mes**\n\n".$this->tabla(['Campaña', 'Medio', 'Gasto 7 días', 'Gasto mes', 'NC mes', 'CAC mes', 'Budget'], $filas);
+        // El mes va del día 1 al corte: puede ser menos que los últimos 7 días.
+        $corte = CarbonImmutable::parse($d['corte']);
+        $mes = mb_substr(self::NOMBRE_MES[$corte->month], 0, 3)." (al {$corte->day})";
+
+        return $texto."\n**Campañas con más gasto en el mes**\n\n".$this->tabla(['Campaña', 'Medio', 'Gasto 7 días', "Gasto {$mes}", 'NC mes', 'CAC mes', 'Budget'], $filas);
     }
 
     /** Una campaña: gasto contra su budget, últimos 7 días, resultados y alertas. */
@@ -667,6 +803,17 @@ class ClienteChatSinIa implements ClienteChat
         }
         if ($d['total']['gasto'] == 0) {
             return ($cuando === 'hoy' ? 'Todavía no hay gasto hoy' : 'No hay gasto registrado ayer')." en **{$d['pais']}**{$alCorte}.";
+        }
+
+        if (($d['conjuntos'] ?? []) !== []) {
+            $c = $d['conjuntos'];
+            $filas = array_map(fn ($x) => [$x['conjunto'], $this->corto(null, $x['campania']), ucfirst($x['plataforma']), $this->valor('gasto', $x['ultima_actualizacion']), $this->valor('gasto', $x['gasto'])], $c);
+
+            return ($c[0]['ultima_actualizacion'] > 0
+                ? "El conjunto que más gastó desde la actualización anterior es **{$c[0]['conjunto']}** ({$this->valor('gasto', $c[0]['ultima_actualizacion'])}){$alCorte}."
+                : "Ningún conjunto cambió su gasto desde la actualización anterior{$alCorte}; te dejo los de más gasto de hoy.")
+                ."\n\n".$this->tabla(['Conjunto', 'Campaña', 'Plataforma', 'Última actualización', 'Hoy'], $filas)
+                ."\n\n_Las plataformas se consultan cada hora, así que \"desde la actualización anterior\" es aproximadamente la última hora._";
         }
 
         $t = $d['total'];
@@ -760,13 +907,417 @@ class ClienteChatSinIa implements ClienteChat
         return $f->day.' de '.self::NOMBRE_MES[$f->month];
     }
 
-    private function fHistorial(array $d): string
+    /** "Mejor/peor" por volumen y por costo según la etapa. */
+    private function rankingDoble(string $t, array $base, array $extra = []): array
     {
-        if ($d['eventos'] === []) {
-            return "No hay cambios registrados en **{$d['pais']}**.";
+        $funnel = $this->funnel($t);
+        [$volumen, $costo] = self::CRITERIOS[$funnel ?? ''];
+        $comun = array_filter([...$base, ...$extra, 'orden' => preg_match('/\bpeor/', $t) ? 'peores' : 'mejores', 'plataforma' => $this->plataforma($t), 'funnel' => $funnel, 'limite' => $this->cuantos($t) ?? 5]);
+
+        return ['__varias', [
+            ['ranking_creativos', [...$comun, 'metrica' => $volumen, 'criterio' => 'volumen']],
+            ['ranking_creativos', [...$comun, 'metrica' => $costo, 'criterio' => 'costo']],
+        ]];
+    }
+
+    /** @return list<string> slugs de los países mencionados */
+    private function paisesEn(string $t): array
+    {
+        return array_values(array_filter(array_keys(config('paises')), fn ($slug) => preg_match('/\b('.preg_quote($slug, '/').'|'.preg_quote(Str::lower(Str::ascii(config("paises.{$slug}.nombre"))), '/').')\b/', $t)));
+    }
+
+    /** "Compara A contra B": los dos nombres. */
+    private function dosNombres(string $pregunta): ?array
+    {
+        if (! preg_match('/(.+?)\s+(?:contra|vs\.?|versus|y)\s+(.+)/iu', $pregunta, $m)) {
+            return null;
         }
-        $lineas = ["Últimos cambios en **{$d['pais']}**:"];
-        foreach ($d['eventos'] as $e) {
+        $limpiar = fn (string $x) => trim(preg_replace('/^.*\b(?:compara(?:r)?|comparame|creativo|arte|anuncio)\s+(?:el\s+|la\s+|los\s+)?(?:creativo\s+|arte\s+|anuncio\s+)?/iu', '', $x), " ¿?.,\"'«»“”");
+        $a = $limpiar($m[1]);
+        $b = trim(preg_replace('/^(?:el|la)\s+(?:creativo|arte|anuncio)?\s*/iu', '', $limpiar($m[2])));
+        $b = trim(preg_replace('/\s+(?:en|de)\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre).*$/iu', '', $b));
+
+        return mb_strlen($a) >= 3 && mb_strlen($b) >= 3 && mb_strlen($a) <= 80 ? [$a, $b] : null;
+    }
+
+    private function glosario(string $t): ?string
+    {
+        $terminos = [
+            'nc' => ['/\bnc\b|new customer|clientes? nuevos?/', '**NC (new customers)**: clientes que hicieron su primer pedido.'],
+            'cac' => ['/\bcac\b/', '**CAC**: lo que cuesta conseguir un cliente nuevo. Gasto ÷ NC.'],
+            'cpo' => ['/\bcpo\b/', '**CPO**: costo por orden. Gasto ÷ órdenes (NC + recompras).'],
+            'cpi' => ['/\bcpi\b/', '**CPI**: costo por instalación de la app. Gasto ÷ installs.'],
+            'ctr' => ['/\bctr\b/', '**CTR**: de cada 100 personas que vieron el anuncio, cuántas le dieron clic. Clicks ÷ impresiones.'],
+            'cpm' => ['/\bcpm\b/', '**CPM**: lo que cuesta mostrar el anuncio mil veces.'],
+            'ordenes' => ['/ordenes|recompras/', '**Órdenes**: todos los pedidos atribuidos al anuncio, de clientes nuevos (NC) y de los que ya compraban (recompras).'],
+            'catalogo' => ['/catalogo/', '**Catálogo dinámico**: un anuncio que muestra a cada persona los productos que más le pueden interesar, por eso no tiene una sola imagen fija ("la imagen varía por usuario").'],
+            'funnel' => ['/funnel|awareness|consideration|conversion|loyalty|etapa/', '**Etapas del funnel**: Awareness (que te conozcan; se mide por CPM e impresiones), Consideration (que instalen; CPI e installs), Conversion (que compren por primera vez; CAC y NC) y Loyalty (que vuelvan a comprar; CPO y órdenes).'],
+            'media' => ['/media|sobre la media|bajo la media/', '**Sobre / bajo la media**: el creativo comparado con el promedio de su grupo (misma plataforma, tipo de cuenta y etapa) en la métrica principal de esa etapa.'],
+        ];
+        $encontrados = array_values(array_filter(array_map(fn ($x) => preg_match($x[0], $t) ? $x[1] : null, $terminos)));
+
+        return $encontrados ? implode("\n\n", $encontrados) : null;
+    }
+
+    private function fPlataformas(array $d): string
+    {
+        $a = $d['actual'];
+        $grupos = $a['por_plataforma'];
+        if (count($grupos) < 2) {
+            return "En **{$d['pais']}**, {$this->mesLegible($a['mes'])}, solo hay creativos de una plataforma.";
+        }
+        $total = max(0.01, $a['total']['gasto']);
+        $filas = array_map(fn ($p, $g) => [ucfirst($p), $this->valor('gasto', $g['gasto']).' ('.number_format($g['gasto'] / $total * 100, 0).'%)', $this->valor('nc', $g['nc']), $this->valor('cac', $g['cac']), $this->valor('ordenes', $g['ordenes']), $this->valor('cpo', $g['cpo']), (string) $g['creativos']], array_keys($grupos), $grupos);
+        $conCac = array_filter($grupos, fn ($g) => $g['cac']);
+        $mejor = $conCac ? array_search(min(array_column($conCac, 'cac')), array_column($conCac, 'cac', null), true) : null;
+        $nombreMejor = $mejor !== null ? ucfirst(array_keys($conCac)[$mejor]) : null;
+
+        return "**Plataformas en {$d['pais']}, {$this->mesLegible($a['mes'])}**".($nombreMejor ? ": el CAC más bajo es el de **{$nombreMejor}**." : '.')."\n\n"
+            .$this->tabla(['Plataforma', 'Gasto', 'NC', 'CAC', 'Órdenes', 'CPO', 'Creativos'], $filas);
+    }
+
+    private function fDosCreativos(array $p1, array $p2): string
+    {
+        $primero = fn (array $p) => $p['datos']['creativos'][0] ?? null;
+        [$a, $b] = [$primero($p1), $primero($p2)];
+        if (! $a || ! $b) {
+            $falta = ! $a ? $p1['input']['texto'] : $p2['input']['texto'];
+
+            return "No encontré el creativo \"{$falta}\" en **{$p1['datos']['pais']}**. Prueba con otra parte del nombre.";
+        }
+        $mesA = array_key_last($a['por_mes']);
+        $mesB = array_key_last($b['por_mes']);
+        $mes = $mesA === $mesB ? $mesA : max($mesA, $mesB);
+        $ma = $a['por_mes'][$mes] ?? null;
+        $mb = $b['por_mes'][$mes] ?? null;
+        $fila = fn (string $k, string $et) => [$et, $ma ? $this->valor($k, $ma[$k]) : '—', $mb ? $this->valor($k, $mb[$k]) : '—'];
+        $mejor = ($ma['cac'] ?? null) && ($mb['cac'] ?? null) ? ($ma['cac'] < $mb['cac'] ? $a['arte'] : $b['arte']) : null;
+
+        return "**{$a['arte']}** contra **{$b['arte']}**, {$this->mesLegible($mes)}".($mejor ? ": el CAC más bajo es el de **{$mejor}**." : '.')."\n\n"
+            .$this->tabla(['Métrica', $a['arte'], $b['arte']], [$fila('gasto', 'Gasto'), $fila('nc', 'NC'), $fila('cac', 'CAC'), $fila('ordenes', 'Órdenes'), $fila('cpo', 'CPO'), $fila('ctr', 'CTR'), $fila('cpm', 'CPM')])
+            .(($ma && $mb) ? '' : "\n\n_Uno de los dos no tuvo actividad en ese mes._");
+    }
+
+    private function fCortes(array $d): string
+    {
+        $costos = $d['ultimo_dia_con_costos'] ? $this->fechaLegible($d['ultimo_dia_con_costos']) : 'sin datos';
+        $af = $d['ultimo_dia_con_appsflyer'] ? $this->fechaLegible($d['ultimo_dia_con_appsflyer']) : 'sin datos';
+
+        return "En **{$d['pais']}** hay **costos** hasta el {$costos} y **AppsFlyer** hasta el {$af}.\n\n"
+            ."Control de gasto usa el último día que tiene los dos: el **{$this->fechaLegible($d['corte'])}**. El gasto de hoy por hora se actualiza aparte, directo de las plataformas.";
+    }
+
+    private function fMesContraPlan(array $d): string
+    {
+        $t = $d['totales_mes'];
+        $corte = CarbonImmutable::parse($d['corte']);
+        $mes = self::NOMBRE_MES[$corte->month];
+        $medio = ($d['medio'] ?? null) ? ' · '.ucfirst($d['medio']) : '';
+        $lineas = ["**{$d['pais']}{$medio}, {$mes}** (al {$corte->day}, día {$t['dias_corridos']} de {$t['dias_plan']} del plan):"];
+        if ($t['budget_mes'] > 0) {
+            $queda = max(0, $t['budget_mes'] - $t['gasto_mes']);
+            $diasRestantes = max(1, $t['dias_plan'] - $t['dias_corridos']);
+            $lineas[] = "- Gastado: **{$this->valor('gasto', $t['gasto_mes'])}** de un budget de {$this->valor('gasto', $t['budget_mes'])} (".number_format($t['gasto_mes'] / $t['budget_mes'] * 100, 0).'%; lo ideal a hoy sería '.number_format($t['dias_corridos'] / $t['dias_plan'] * 100, 0).'%).';
+            $lineas[] = "- Queda: **{$this->valor('gasto', $queda)}**, unos **{$this->valor('gasto', $queda / $diasRestantes)} por día** en los {$diasRestantes} días que faltan."
+                .($t['daily_planeado'] > 0 ? " El daily planeado en el Daily suma {$this->valor('gasto', $t['daily_planeado'])}." : '');
+        } else {
+            $lineas[] = "- Gastado: **{$this->valor('gasto', $t['gasto_mes'])}**. El Daily no tiene budgets cargados para comparar.";
+        }
+        $metas = $d['plan']['metas'] ?? null;
+        $contra = fn (string $etq, int|float $real, $meta) => "- {$etq}: ".number_format($real).($meta ? ' de una meta de '.number_format($meta).' ('.number_format($real / $meta * 100, 0).'%)' : '');
+        $lineas[] = $contra('Installs', $t['installs'], $metas[1] ?? null);
+        $lineas[] = $contra('NC', $t['nc'], $metas[2] ?? null);
+        $lineas[] = $contra('Órdenes', $t['ordenes'], $metas[4] ?? null);
+        $lineas[] = "\n_Datos de Control de gasto al {$this->fechaLegible($d['corte'])} (último día con costos y AppsFlyer)._";
+
+        return implode("\n", $lineas);
+    }
+
+    private function fRitmo(array $d): string
+    {
+        $r = $d['fuera_de_ritmo'];
+        if (! $r['arriba'] && ! $r['abajo']) {
+            return "En **{$d['pais']}** todas las campañas con budget van dentro de su ritmo (±15%) al {$this->fechaLegible($d['corte'])}.";
+        }
+        $linea = fn ($x) => '- **'.$this->corto($x['nombre'], $x['campania'])."** ({$x['medio']}): {$this->valor('gasto', $x['gastado'])} contra {$this->valor('gasto', $x['esperado'])} esperados (".($x['desviacion_pct'] > 0 ? '+' : '').number_format($x['desviacion_pct'], 0).'%)';
+        $partes = ["Ritmo de gasto contra el budget del Daily en **{$d['pais']}** al {$this->fechaLegible($d['corte'])} (lo esperado es el budget repartido parejo en los días del plan):"];
+        if ($r['arriba']) {
+            $partes[] = "**Sobregiradas**\n".implode("\n", array_map($linea, $r['arriba']));
+        }
+        if ($r['abajo']) {
+            $partes[] = "**Subgiradas**\n".implode("\n", array_map($linea, $r['abajo']));
+        }
+
+        return implode("\n\n", $partes);
+    }
+
+    private function fStatus(array $d): string
+    {
+        if ($d['no_activas'] === []) {
+            return "En el Daily de **{$d['pais']}** todas las campañas están activas.";
+        }
+        $porStatus = collect($d['no_activas'])->groupBy(fn ($c) => Str::ucfirst(Str::lower($c['status'])));
+        $partes = ["Campañas no activas en el Daily de **{$d['pais']}**:"];
+        foreach ($porStatus as $status => $lista) {
+            $partes[] = "**{$status} ({$lista->count()})**\n".$lista->map(fn ($c) => '- '.$this->corto($c['nombre'], $c['campania'])." ({$c['medio']})".($c['responsable'] ? " · {$c['responsable']}" : ''))->implode("\n");
+        }
+
+        return implode("\n\n", $partes);
+    }
+
+    private function fOptimizaciones(array $d, array $input): string
+    {
+        $mes = $this->mesLegible($d['mes']);
+        if ($d['total'] === 0) {
+            return "No hay optimizaciones registradas en **{$d['pais']}** en {$mes}.";
+        }
+        $lista = fn (array $conteo) => implode(', ', array_map(fn ($k, $n) => "{$k} ({$n})", array_keys($conteo), $conteo));
+        $quien = array_key_first($d['por_responsable']);
+        $texto = ($input['vista'] ?? null) === 'quien'
+            ? "Quien hizo más optimizaciones en **{$d['pais']}**, {$mes}: **{$quien}** ({$d['por_responsable'][$quien]} de {$d['total']}).\n\nPor persona: ".$lista($d['por_responsable']).'.'
+            : "**{$d['total']} optimizaciones** en **{$d['pais']}**, {$mes}.\n\n- Por tipo: ".$lista($d['por_tipo'])."\n- Por medio: ".$lista($d['por_medio'])."\n- Por persona: ".$lista($d['por_responsable']);
+        $ultimas = array_map(fn ($o) => '- '.$this->fechaLegible($o['fecha'])." · {$o['medio']} · ".str_replace('_', ' ', (string) $o['tipo']).': '.$o['descripcion'].($o['responsable'] ? " ({$o['responsable']})" : ''), array_slice($d['optimizaciones'], 0, 8));
+
+        return $texto."\n\n**Las más recientes**\n".implode("\n", $ultimas);
+    }
+
+    private function fPaises(array $d): string
+    {
+        if (count($d['paises']) < 2) {
+            return 'Solo tienes acceso a un país con datos, así que no hay con qué comparar.';
+        }
+        $filas = array_map(fn ($p) => [$p['pais'], $this->mesLegible($p['mes']), $this->valor('gasto', $p['gasto']), $this->valor('nc', $p['nc']), $this->valor('cac', $p['cac']), $this->valor('ordenes', $p['ordenes']), $this->valor('cpo', $p['cpo'])], $d['paises']);
+        $conCac = array_filter($d['paises'], fn ($p) => $p['cac']);
+        $mejor = $conCac ? collect($conCac)->sortBy('cac')->first() : null;
+        $meses = array_unique(array_column($d['paises'], 'mes'));
+
+        return 'Comparación entre países'.($mejor ? ": el CAC más bajo es el de **{$mejor['pais']}** ({$this->valor('cac', $mejor['cac'])})." : '.')."\n\n"
+            .$this->tabla(['País', 'Mes', 'Gasto', 'NC', 'CAC', 'Órdenes', 'CPO'], $filas)
+            .(count($meses) > 1 ? "\n\n_Cada país con su último mes cargado; no todos tienen el mismo mes._" : '');
+    }
+
+    private function fMedia(array $d, array $input): string
+    {
+        $mes = $this->mesLegible($d['mes']);
+        $c = $d['creativos'];
+        if ($input['nombre'] ?? null) {
+            if ($c === []) {
+                return "No encontré un creativo con \"{$input['nombre']}\" en **{$d['pais']}**, {$mes}.";
+            }
+
+            return implode("\n\n", array_map(fn ($x) => "**{$x['arte']}** (".ucfirst((string) $x['plataforma'])." · {$x['funnel']}) está **{$x['etiqueta']}** en {$mes}, comparado con {$x['comparables']} creativos de su grupo (misma plataforma, tipo de cuenta y etapa).\n\n{$x['explicacion']}", array_slice($c, 0, 3)));
+        }
+        $etiqueta = ['bueno' => 'sobre la media', 'promedio' => 'en la media', 'malo' => 'bajo la media'][$input['calificacion'] ?? ''] ?? null;
+        if ($c === []) {
+            return "No hay creativos {$etiqueta} en **{$d['pais']}**, {$mes}.";
+        }
+        $cabeza = ($input['vista'] ?? null) === 'apagar'
+            ? "**Candidatos a apagar o renovar** en **{$d['pais']}**, {$mes}: {$d['total']} creativos están bajo la media de su grupo. Primero los que más gastan:"
+            : ($etiqueta ? "**{$d['total']} creativos {$etiqueta}** en **{$d['pais']}**, {$mes}. Los de más gasto:" : "Creativos de **{$d['pais']}**, {$mes}, contra la media de su grupo:");
+        $lineas = array_map(fn ($x) => "- **{$x['arte']}** (".ucfirst((string) $x['plataforma'])." · {$x['funnel']}, gasto {$this->valor('gasto', $x['gasto'])})".($etiqueta ? '' : " — {$x['etiqueta']}").": {$x['explicacion']}", array_slice($c, 0, 8));
+
+        return $cabeza."\n\n".implode("\n", $lineas)."\n\n_{$d['grupo']}_";
+    }
+
+    private function fWeekly(array $d): string
+    {
+        [$a, $b] = [$d['semana_anterior'], $d['semana']];
+        $rango = fn ($s) => $this->fechaLegible($s['desde']).' al '.$this->fechaLegible($s['hasta']);
+        $cambio = fn ($x, $y) => $x && $y !== null ? $this->pct($y, $x) : '—';
+        $met = ['gasto' => 'Gasto', 'nc' => 'NC', 'ordenes' => 'Órdenes', 'installs' => 'Installs', 'cac' => 'CAC', 'cpo' => 'CPO', 'cpi' => 'CPI'];
+        $filas = array_map(fn ($k, $et) => [$et, $this->valor($k, $a[$k]), $this->valor($k, $b[$k]), $cambio($a[$k], $b[$k])], array_keys($met), $met);
+        $filas[] = ['Onboarding (NC/installs)', $a['onboarding_pct'] !== null ? $a['onboarding_pct'].'%' : '—', $b['onboarding_pct'] !== null ? $b['onboarding_pct'].'%' : '—', '—'];
+
+        return "**Weekly de {$d['pais']}**: semana del {$rango($b)} contra la del {$rango($a)}.\n\n"
+            .$this->tabla(['Métrica', 'Semana anterior', 'Última semana', 'Cambio'], $filas)
+            ."\n\n_{$d['fuente']}, datos al {$this->fechaLegible($d['corte'])}._";
+    }
+
+    private function fMejorDia(array $d): string
+    {
+        if ($d['mejor_dia_por_campania'] === []) {
+            return "No hay NC por campaña en **{$d['pais']}**, {$this->mesLegible($d['mes'])}.";
+        }
+        $filas = array_map(fn ($x) => [$x['campania'], (string) $x['medio'], $this->fechaLegible($x['fecha']), $this->valor('nc', $x['nc']), $this->valor('gasto', $x['gasto'])], $d['mejor_dia_por_campania']);
+        $top = $d['mejor_dia_por_campania'][0];
+
+        return "Mejor día de NC por campaña en **{$d['pais']}**, {$this->mesLegible($d['mes'])}. El más alto fue **{$top['campania']}** el {$this->fechaLegible($top['fecha'])} con {$top['nc']} NC.\n\n"
+            .$this->tabla(['Campaña', 'Medio', 'Mejor día', 'NC', 'Gasto ese día'], $filas);
+    }
+
+    private function fFuentes(array $d, array $input): string
+    {
+        $mes = $this->mesLegible($d['mes']).($d['parcial'] ? " (al {$this->fechaLegible($d['hasta'])})" : '');
+        if (($input['vista'] ?? null) === 'funnel') {
+            $f = $d['funnel_paid'];
+
+            return "**Funnel paid de {$d['pais']}, {$mes}** (AppsFlyer):\n\n"
+                .'- Installs: **'.number_format($f['installs'])."**\n"
+                .'- NC: **'.number_format($f['nc']).'**'.($f['install_a_nc_pct'] !== null ? " ({$f['install_a_nc_pct']}% de los installs)" : '')."\n"
+                .'- Órdenes: **'.number_format($f['ordenes']).'**'.($f['ordenes_por_nc'] !== null ? " ({$f['ordenes_por_nc']} por cada NC)" : '');
+        }
+        $tipos = $d['por_tipo'];
+        $total = max(1, $tipos['paid']['nc'] + $tipos['organico']['nc'] + $tipos['otro']['nc']);
+        $linea = fn (string $et, array $x) => "- {$et}: **".number_format($x['nc']).' NC** ('.number_format($x['nc'] / $total * 100, 0).'%), '.number_format($x['installs']).' installs, '.number_format($x['ordenes']).' órdenes';
+        $gana = $tipos['paid']['nc'] >= $tipos['organico']['nc'] ? 'paid' : 'orgánico';
+        $filas = array_map(fn ($c) => [$c['canal'], $c['tipo'] === 'organico' ? 'orgánico' : $c['tipo'], number_format($c['installs']), number_format($c['nc']), number_format($c['ordenes'])], array_slice($d['canales'], 0, 8));
+        $nota = ($input['vista'] ?? null) === 'af_medios' ? "_Aquí están los installs de AppsFlyer por canal; los que reporta cada plataforma todavía no los tengo para compararlos._\n\n" : '';
+
+        return $nota."**Canales en {$d['pais']}, {$mes}** (AppsFlyer): trae más nuevos clientes el **{$gana}**.\n\n"
+            .$linea('Paid', $tipos['paid'])."\n".$linea('Orgánico', $tipos['organico'])."\n".$linea('Otros (CRM, BI, referidos…)', $tipos['otro'])
+            ."\n\n".$this->tabla(['Canal', 'Tipo', 'Installs', 'NC', 'Órdenes'], $filas);
+    }
+
+    /** Una o varias consultas: las de dos partes se juntan en una respuesta. */
+    private function combinar(array $partes): string
+    {
+        foreach ($partes as $p) {
+            if ($p['error']) {
+                return $p['error'];
+            }
+        }
+        if (count($partes) === 1) {
+            return $this->formatear($partes[0]['nombre'], $partes[0]['input'], $partes[0]['datos']);
+        }
+
+        $nombres = array_column($partes, 'nombre');
+        if ($nombres === ['buscar_creativos', 'buscar_creativos']) {
+            return $this->fDosCreativos($partes[0], $partes[1]);
+        }
+        if ($nombres === ['ranking_creativos', 'ranking_creativos']) {
+            $nota = ($partes[0]['input']['nota_dia'] ?? false)
+                ? "_Los resultados por creativo se cargan por mes, así que no hay un \"mejor de ayer\"; te muestro el último mes._\n\n" : '';
+            $seccion = fn (array $p) => '**Por '.($p['input']['criterio'] ?? '').' ('.(self::ETIQUETA_METRICA[$p['datos']['metrica']] ?? $p['datos']['metrica']).")**\n\n".$this->fRanking($p['datos'], $p['input']);
+
+            return $nota.'Hay dos formas de verlo: por volumen y por costo.'."\n\n".$seccion($partes[0])."\n\n".$seccion($partes[1]);
+        }
+        if ($nombres === ['control_gasto', 'gasto_hoy']) {
+            return $this->fPlanHoy($partes[0]['datos'], $partes[1]['datos']);
+        }
+
+        return implode("\n\n", array_map(fn ($p) => $this->formatear($p['nombre'], $p['input'], $p['datos']), $partes));
+    }
+
+    /** "¿Cuánto debe gastar hoy FB-AWARENESS-INT?": el plan del día contra lo que lleva. */
+    private function fPlanHoy(array $plan, array $hoy): string
+    {
+        if (count($plan['campanias']) !== 1) {
+            return $this->fCampania($plan);
+        }
+        $c = $plan['campanias'][0];
+        $nombre = $this->corto($c['nombre'], $c['campania']);
+        $gastado = $c['mes_al_corte']['gasto'];
+
+        // Lo que debe gastar hoy: el daily del Daily; si no hay, lo que le
+        // falta del budget repartido en los días que quedan del plan.
+        $debe = null;
+        $porque = '';
+        if ($c['daily']) {
+            $debe = (float) $c['daily'];
+            $porque = 'daily planeado en el Daily';
+        } elseif ($c['budget']) {
+            $fin = CarbonImmutable::parse($plan['plan']['fin'] ?? CarbonImmutable::parse($plan['corte'])->endOfMonth());
+            $dias = (int) CarbonImmutable::parse($plan['corte'])->diffInDays($fin);
+            if ($dias > 0) {
+                $restante = max(0, $c['budget'] - $gastado);
+                $debe = $restante / $dias;
+                $porque = 'para cerrar su budget de '.$this->valor('gasto', $c['budget']).': le quedan '.$this->valor('gasto', $restante)." en {$dias} días";
+            }
+        }
+
+        $texto = $debe !== null
+            ? "**{$nombre}** (".ucfirst((string) $c['medio']).") debería gastar **{$this->valor('gasto', $debe)}** hoy ({$porque})."
+            : "**{$nombre}** no tiene daily ni budget en el Daily, así que no hay un presupuesto del día para compararla.";
+
+        $lleva = $hoy['total']['gasto'] ?? 0;
+        $hora = ($hoy['actualizado'] ?? null) ? CarbonImmutable::parse($hoy['actualizado'])->format('H:i').' hora CDMX' : null;
+        if ($lleva > 0) {
+            $texto .= "\n\nHoy lleva **{$this->valor('gasto', $lleva)}**".($hora ? " (al {$hora})" : '')
+                .($debe ? ', '.number_format($lleva / $debe * 100, 0).'% de lo del día.' : '.');
+        } else {
+            $texto .= "\n\nHoy no ha gastado".($hora ? " (al {$hora})" : '')
+                .(($hoy['ultimo_dia_con_gasto'] ?? null) ? "; su último gasto fue el {$this->fechaLegible($hoy['ultimo_dia_con_gasto'])}." : '.');
+        }
+
+        return $texto."\n\nEn el mes lleva {$this->valor('gasto', $gastado)} al {$this->fechaLegible($plan['corte'])}.";
+    }
+
+    /** "¿Qué alertas hay?": agrupadas por campaña, sin la tabla de campañas. */
+    private function fAlertas(array $d): string
+    {
+        return "**Alertas de control de gasto de {$d['pais']}** al {$this->fechaLegible($d['corte'])}.\n\n".$this->alertasAgrupadas($d, 10);
+    }
+
+    private function alertasAgrupadas(array $d, int $maximo): string
+    {
+        if ($d['alertas'] === []) {
+            return 'Sin alertas abiertas.';
+        }
+        $grupos = collect($d['alertas'])->groupBy(fn ($a) => $a['campania'] ?? $a['titulo'])
+            ->map(function ($g) {
+                // La más fuerte: el porcentaje más alto del título.
+                $fuerte = $g->sortByDesc(fn ($a) => preg_match('/([+-]?\d+)%/', $a['titulo'], $m) ? abs((int) $m[1]) : 0)->first();
+
+                return [
+                    'nombre' => $this->corto($fuerte['nombre'] ?? null, $fuerte['campania'] ?? $fuerte['titulo']),
+                    'responsable' => $fuerte['responsable'] ?? null,
+                    'medio' => $fuerte['medio'] ?? null,
+                    'titulo' => $fuerte['titulo'],
+                    'cuantas' => $g->count(),
+                    'sin_revisar' => $g->whereNull('revisada_por')->count(),
+                ];
+            })
+            ->sortByDesc(fn ($g) => [$g['sin_revisar'] > 0, $g['cuantas']])->values();
+
+        $sinRevisar = collect($d['alertas'])->whereNull('revisada_por')->count();
+        $lineas = [count($d['alertas']).' alertas en '.$grupos->count().' campañas'.($sinRevisar < count($d['alertas']) ? " ({$sinRevisar} sin revisar)" : '').':'];
+        foreach ($grupos->take($maximo) as $g) {
+            $lineas[] = "- **{$g['nombre']}**".($g['medio'] ? " ({$g['medio']})" : '').": {$g['titulo']}".($g['responsable'] ? " · responsable: {$g['responsable']}" : '').($g['cuantas'] > 1 ? " · {$g['cuantas']} alertas" : '').($g['sin_revisar'] === 0 ? ' · revisadas' : '');
+        }
+        if ($grupos->count() > $maximo) {
+            $lineas[] = '- y '.($grupos->count() - $maximo).' campañas más (en Control de gasto).';
+        }
+
+        return implode("\n", $lineas);
+    }
+
+    /** Nombre corto: el del Daily, o lo que va después del último "_" (TKT-CONVERSION-…). */
+    private function corto(?string $nombre, ?string $campania): string
+    {
+        if ($nombre) {
+            return $nombre;
+        }
+        $campania = (string) $campania;
+
+        return str_contains($campania, '_') ? substr($campania, strrpos($campania, '_') + 1) : $campania;
+    }
+
+    private function minimoTexto(array $vm): string
+    {
+        return $vm['base'] === 'gasto'
+            ? $this->valor('gasto', $vm['valor']).' de gasto'
+            : number_format($vm['valor']).' '.(self::ETIQUETA_BASE[$vm['base']] ?? $vm['base']);
+    }
+
+    private function fHistorial(array $d, array $input = []): string
+    {
+        $eventos = $d['eventos'];
+        $filtro = [];
+        if ($medio = $input['medio'] ?? null) {
+            $eventos = array_values(array_filter($eventos, fn ($e) => str_contains(Str::lower($e['texto']), $medio === 'meta' ? 'fb' : $medio) || str_contains(Str::lower($e['texto']), $medio)));
+            $filtro[] = ucfirst($medio);
+        }
+        if ($dias = $input['dias'] ?? null) {
+            $desde = CarbonImmutable::now()->subDays($dias);
+            $eventos = array_values(array_filter($eventos, fn ($e) => $e['en'] && CarbonImmutable::parse($e['en'])->gte($desde)));
+            $filtro[] = "últimos {$dias} días";
+        }
+        $de = $filtro ? ' ('.implode(', ', $filtro).')' : '';
+        if ($eventos === []) {
+            return "No hay cambios registrados en **{$d['pais']}**{$de}.";
+        }
+        $lineas = ["Últimos cambios en **{$d['pais']}**{$de}:"];
+        foreach (array_slice($eventos, 0, 15) as $e) {
             $lineas[] = '- '.($e['en'] ? CarbonImmutable::parse($e['en'])->setTimezone('America/Mexico_City')->format('d/m H:i').' · ' : '')."**{$e['quien']}**: {$e['texto']}";
         }
 

@@ -98,7 +98,7 @@ function herramientas(User $u, string $pais = 'mexico'): HerramientasAsistente
 it('un cliente solo tiene consultas de creativos y no puede pedir las de EPA', function () {
     $h = herramientas($this->cliente);
 
-    expect(array_column($h->definiciones(), 'name'))->toBe(['meses_disponibles', 'resumen_mes', 'ranking_creativos', 'comparar_meses', 'buscar_creativos'])
+    expect(array_column($h->definiciones(), 'name'))->toBe(['meses_disponibles', 'resumen_mes', 'ranking_creativos', 'comparar_meses', 'buscar_creativos', 'creativos_vs_media', 'comparar_paises'])
         ->and(fn () => $h->ejecutar('estado_cargas', []))->toThrow(ConsultaNoPermitida::class)
         ->and(fn () => $h->ejecutar('ranking_creativos', ['pais' => 'peru', 'metrica' => 'cac', 'orden' => 'mejores']))->toThrow(ConsultaNoPermitida::class);
 
@@ -397,4 +397,119 @@ it('EPA: el gasto de hoy sale de las plataformas, por campaña y contra ayer a l
 
     expect(preguntaBasica($this->epa, 'gasto de hoy de la campaña "NO-EXISTE"'))->toContain('No encontré gasto hoy en **México** para una campaña con "NO-EXISTE"');
     expect(preguntaBasica($this->cliente, '¿Cuál es el gasto de hoy?'))->toContain('no está disponible para tu usuario');
+});
+
+it('"el mejor" sin métrica responde por volumen y por costo; con métrica, solo esa', function () {
+    $doble = preguntaBasica($this->cliente, '¿Cuál fue el mejor creativo de noviembre 2026?');
+    expect($doble)->toContain('**Por volumen (NC)**')->toContain('El mejor creativo por **NC** en **México**, noviembre 2026, fue **CHIELERA**')
+        ->toContain('**Por costo (CAC)**')->toContain('El mejor creativo por **CAC** en **México**, noviembre 2026, fue **BARATO**');
+
+    // Con la métrica (y un error de dedo): una respuesta, la métrica al frente.
+    expect(preguntaBasica($this->cliente, '¿Cuántos new costumers trajo el mejor creativo de noviembre 2026?'))
+        ->toStartWith('El mejor creativo por **NC**')->toContain('NC **20**')->not->toContain('Por costo');
+
+    // Vacío por volumen mínimo: se explica.
+    Creativo::create(['ad_id' => '9', 'pais_id' => $this->mx->id, 'nombre_comun' => 'TIKTOKITO', 'nombre_completo' => 'AD-TT', 'plataforma' => 'tiktok', 'funnel' => 'CNV', 'tipo_cuenta' => 'DTC'])
+        ->resultados()->create(['mes' => '2026-11', 'fecha_inicio' => '2026-11-01', 'fecha_fin' => '2026-11-30', 'cost' => 30, 'impressions' => 1000, 'clicks' => 10, 'installs' => 5, 'nc' => 3, 'orders' => 3, 'reorders' => 0, 'cac' => 10, 'tiene_meta' => true]);
+    expect(preguntaBasica($this->cliente, 'El mejor creativo de tiktok por CAC de noviembre 2026'))
+        ->toContain('Hay 1 creativo con dato, pero no llegó a 10 NC');
+});
+
+/** ControlGasto falso con campañas y alertas dadas. */
+function controlGastoFalso(array $campanias, array $alertas = []): void
+{
+    app()->instance(ControlGasto::class, new class($campanias, $alertas) extends ControlGasto
+    {
+        public function __construct(private array $c, private array $a) {}
+
+        public function armar(int $paisId, string $pais, ?string $al = null, ?CarbonImmutable $hoy = null): array
+        {
+            return [
+                'alertasCuenta' => $this->a, 'fechas' => ['2026-12-01', '2026-12-02', '2026-12-03'], 'corte' => '2026-12-03', 'ultimoCosto' => '2026-12-03', 'ultimoAf' => '2026-12-03',
+                'plan' => ['inicio' => '2026-12-01', 'fin' => '2026-12-31', 'metas' => null], 'revisadas' => (object) [], 'campanias' => $this->c,
+            ];
+        }
+    });
+}
+
+it('EPA: alertas agrupadas por campaña, con su nombre corto y sin la tabla de campañas', function () {
+    $c = fn (string $campania, ?string $nombre) => ['k' => $campania, 'campania' => $campania, 'nombre' => $nombre, 'medio' => 'meta', 'funnel' => 'AWA', 'status' => null, 'responsable' => null, 'budget' => null, 'daily' => null, 'serie' => [[5, 0, 0, 0, 0], [5, 0, 0, 0, 0], [5, 0, 0, 0, 0]]];
+    $a = fn (string $campania, string $titulo) => ['clave' => uniqid(), 'tipo' => 'sobre_plan', 'fecha' => '2026-12-03', 'medio' => 'meta', 'campania' => $campania, 'titulo' => $titulo];
+    controlGastoFalso(
+        [$c('PAN_DTC_EPA_FB-AWA-INT-V2', 'FB-AWARENESS-INT'), $c('PAN_DTC_EPA_TKT-CONVERSION-SMART', null)],
+        [$a('PAN_DTC_EPA_FB-AWA-INT-V2', 'Presupuesto sobre lo planeado +75%'), $a('PAN_DTC_EPA_FB-AWA-INT-V2', 'Presupuesto sobre lo planeado +250%'), $a('PAN_DTC_EPA_TKT-CONVERSION-SMART', 'Subió la base +40%')],
+    );
+
+    $r = preguntaBasica($this->epa, '¿Qué alertas de control de gasto hay?');
+    expect($r)->toContain('3 alertas en 2 campañas:')
+        ->toContain('- **FB-AWARENESS-INT** (meta): Presupuesto sobre lo planeado +250% · 2 alertas')
+        ->toContain('- **TKT-CONVERSION-SMART** (meta): Subió la base +40%')
+        ->not->toContain('Campañas con más gasto')->not->toContain('PAN_DTC');
+});
+
+it('EPA: lo que una campaña debe gastar hoy, resuelta por su nombre corto del Daily', function () {
+    controlGastoFalso([['k' => 'x', 'campania' => 'PAN_DTC_EPA_FB-AWA-INT-V2', 'nombre' => 'FB-AWARENESS-INT', 'medio' => 'meta', 'funnel' => 'AWA', 'status' => 'ACTIVA', 'responsable' => null, 'budget' => 400.0, 'daily' => 12.0, 'serie' => [[10, 0, 0, 0, 0], [10, 0, 0, 0, 0], [10, 0, 0, 0, 0]]]]);
+    $planId = DB::table('daily_planes')->insertGetId(['cuenta_id' => 1, 'pais_id' => $this->mx->id, 'mes' => '2026-12', 'fecha_inicio' => '2026-12-01', 'fecha_fin' => '2026-12-31']);
+    DB::table('daily_campanias')->insert(['plan_id' => $planId, 'medio' => 'meta', 'nombre_comun' => 'FB-AWARENESS-INT', 'campania' => 'PAN_DTC_EPA_FB-AWA-INT-V2', 'campania_id' => 'c9', 'budget' => 400]);
+    [$hoy] = EnVivoController::fechas('hoy');
+    $cuenta = CuentaPublicitaria::create(['pais_id' => $this->mx->id, 'plataforma' => 'meta', 'id_externo' => '9', 'nombre' => 'MX Meta', 'tipo' => 'tada']);
+    DB::table('plataforma_anuncios_diario')->insert([
+        'cuenta_id' => 1, 'pais_id' => $this->mx->id, 'cuenta_publicitaria_id' => $cuenta->id, 'plataforma' => 'meta', 'fecha' => $hoy,
+        'campania_id' => 'c9', 'campania' => 'PAN_DTC_EPA_FB-AWA-INT-V2', 'anuncio_id' => 'a9', 'costo' => 6, 'impresiones' => 1000, 'clicks' => 5, 'actualizado_en' => now(),
+    ]);
+
+    $r = preguntaBasica($this->epa, '¿Cuál es el presupuesto que debe gastar el día de hoy la campaña de FB-AWARENESS-INT?');
+    expect($r)->toStartWith('**FB-AWARENESS-INT** (Meta) debería gastar **$12.00** hoy (daily planeado en el Daily).')
+        ->toContain('Hoy lleva **$6.00**')->toContain('50% de lo del día.')
+        ->toContain('En el mes lleva $30.00 al 3 de diciembre.');
+});
+
+it('lote 1: glosario, plataformas, dos creativos, países y negativas al cliente', function () {
+    expect(preguntaBasica($this->cliente, '¿Qué es el CAC y el CTR?'))->toContain('**CAC**: lo que cuesta conseguir un cliente nuevo')->toContain('**CTR**');
+
+    Creativo::create(['ad_id' => '7', 'pais_id' => $this->mx->id, 'nombre_comun' => 'TIKTOKERO', 'nombre_completo' => 'AD-TT', 'plataforma' => 'tiktok', 'funnel' => 'CNV', 'tipo_cuenta' => 'DTC'])
+        ->resultados()->create(['mes' => '2026-11', 'fecha_inicio' => '2026-11-01', 'fecha_fin' => '2026-11-30', 'cost' => 40, 'impressions' => 1000, 'clicks' => 10, 'installs' => 5, 'nc' => 10, 'orders' => 12, 'reorders' => 0, 'cac' => 4, 'tiene_meta' => true]);
+    expect(preguntaBasica($this->cliente, '¿Cómo va Meta contra TikTok en creativos?'))
+        ->toContain('**Plataformas en México, noviembre 2026**: el CAC más bajo es el de **Tiktok**.');
+
+    expect(preguntaBasica($this->cliente, 'Compara el creativo BARATO contra CHIELERA'))
+        ->toContain('**BARATO** contra **CHIELERA**, noviembre 2026: el CAC más bajo es el de **BARATO**.')
+        ->toContain('| CAC | $5.00 | $15.00 |');
+
+    Creativo::create(['ad_id' => '8', 'pais_id' => $this->pe->id, 'nombre_comun' => 'PERUANO', 'nombre_completo' => 'AD-PE', 'plataforma' => 'meta', 'funnel' => 'CNV', 'tipo_cuenta' => 'DTC'])
+        ->resultados()->create(['mes' => '2026-11', 'fecha_inicio' => '2026-11-01', 'fecha_fin' => '2026-11-30', 'cost' => 100, 'impressions' => 1000, 'clicks' => 10, 'installs' => 5, 'nc' => 50, 'orders' => 60, 'reorders' => 0, 'cac' => 2, 'tiene_meta' => true]);
+    expect(preguntaBasica($this->epa, '¿Qué país tiene mejor CAC este mes?'))
+        ->toContain('el CAC más bajo es el de **Perú** ($2.00)')->toContain('| México |');
+
+    expect(preguntaBasica($this->cliente, '¿Qué optimizaciones hizo el equipo esta semana?'))->toContain('no está disponible para tu usuario');
+    expect(preguntaBasica($this->cliente, '¿Cuánto llevamos gastado en diciembre y cuánto nos queda?'))->toContain('no está disponible para tu usuario');
+});
+
+it('lote 2: contra la media, qué apagar, el porqué, Weekly, Fuentes y conjuntos', function () {
+    // CHIELERA (CAC $15) contra BARATO (CAC $5), mismo grupo: Meta · DTC · Conversion.
+    expect(preguntaBasica($this->cliente, '¿Qué creativos están bajo la media en noviembre 2026?'))
+        ->toContain('creativos bajo la media** en **México**, noviembre 2026')->toContain('**CHIELERA**')->not->toContain('**BARATO**')
+        ->toContain('misma plataforma, tipo de cuenta y etapa');
+    expect(preguntaBasica($this->cliente, '¿Por qué CHIELERA sale bajo la media en noviembre 2026?'))
+        ->toContain('**CHIELERA** (Meta · Conversion) está **Bajo la media** en noviembre 2026, comparado con 1 creativos')
+        ->toContain('su costo por cliente nuevo');
+    expect(preguntaBasica($this->cliente, '¿Qué creativos debería apagar o renovar en noviembre 2026?'))->toContain('**Candidatos a apagar o renovar**');
+
+    expect(preguntaBasica($this->epa, 'Resume la semana pasada contra la anterior en Perú'))->toContain('Perú no tiene Weekly');
+    expect(preguntaBasica($this->cliente, '¿Cuál canal trae más nuevos clientes, paid u orgánico?'))->toContain('no está disponible para tu usuario');
+
+    // Conjuntos: lo que gastó desde la actualización anterior.
+    [$hoy] = EnVivoController::fechas('hoy');
+    $cuenta = CuentaPublicitaria::create(['pais_id' => $this->mx->id, 'plataforma' => 'meta', 'id_externo' => '3', 'nombre' => 'MX Meta', 'tipo' => 'tada']);
+    DB::table('sincronizaciones_costos')->insert(['cuenta_id' => 1, 'iniciado_en' => now()->subMinutes(5), 'terminado_en' => now(), 'estado' => 'ok']);
+    foreach ([['s1', 'CONJUNTO-A', 50, 20], ['s2', 'CONJUNTO-B', 80, 75]] as [$id, $nombre, $costo, $previo]) {
+        DB::table('plataforma_anuncios_diario')->insert([
+            'cuenta_id' => 1, 'pais_id' => $this->mx->id, 'cuenta_publicitaria_id' => $cuenta->id, 'plataforma' => 'meta', 'fecha' => $hoy,
+            'campania_id' => 'c1', 'campania' => 'MEX_DTC_EPA_FB-CONVERSION', 'conjunto_id' => $id, 'conjunto' => $nombre, 'anuncio_id' => $id.'a',
+            'costo' => $costo, 'costo_previo' => $previo, 'impresiones' => 100, 'clicks' => 1, 'actualizado_en' => now(),
+        ]);
+    }
+    expect(preguntaBasica($this->epa, '¿Qué conjunto está gastando más en la última hora?'))
+        ->toContain('El conjunto que más gastó desde la actualización anterior es **CONJUNTO-A** ($30.00)')
+        ->toContain('| CONJUNTO-B | FB-CONVERSION | Meta | $5.00 | $80.00 |');
 });
