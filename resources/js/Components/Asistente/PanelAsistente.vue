@@ -3,11 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePage } from '@inertiajs/vue3';
 import ChatAsistente from '@/Components/Asistente/ChatAsistente.vue';
 import HistorialConversaciones from '@/Components/Asistente/HistorialConversaciones.vue';
+import Escena from '@/Components/Asistente/Escena.vue';
 import Monstruo from '@/Components/Asistente/Monstruo.vue';
-import { usarMomento } from '@/Components/Asistente/monstruos';
+import { ESCENAS, configurarMonstruos, usarMomento } from '@/Components/Asistente/monstruos';
 
 // Asistente flotante (2026-12-04) en todas las pestañas de un país. El botón
-// es un monstruito que cambia según la hora del día (diseño del equipo); el
+// es un monstruito o una escena según la hora, el día y las festividades
+// (diseño del equipo); el
 // panel se abre al lado o en pantalla completa con el historial. La
 // conversación abierta se recuerda mientras dure la pestaña del navegador.
 const props = defineProps({
@@ -39,12 +41,29 @@ const esEpa = computed(() => usePage().props.auth?.user?.rol !== 'cliente');
 
 watch(conversacionId, (id) => guardar(CLAVE, id ? String(id) : null));
 
-// ---- el monstruo del momento y su globito
-const momento = usarMomento();
+// ---- el monstruo (o la escena) del momento y su globito
+watch([esEpa, () => props.pais], ([epa, pais]) => configurarMonstruos({ esEpa: epa, pais }), { immediate: true });
+const { momento, temporada, escena, monstruo, mensaje, sortear } = usarMomento();
 const globo = ref(false);
 const cambiando = ref(''); // '' | 'sale' | 'entra'
+const encima = ref(false);
+const fiesta = ref(false); // easter egg: 5 clics rápidos
 let timerGlobo = null;
-const textoGlobo = computed(() => (esEpa.value ? momento.value.mensaje : momento.value.cliente));
+let timerFiesta = null;
+let timerClic = null;
+
+// Al pasar el mouse, algunas escenas cambian (el que se hacía menso se pone a trabajar).
+const escenaVisible = computed(() => {
+    if (fiesta.value) return 'twerk';
+    const e = escena.value;
+    return e && encima.value && ESCENAS[e]?.alHover ? ESCENAS[e].alHover : e;
+});
+const textoGlobo = computed(() => {
+    if (fiesta.value) return { etiqueta: 'Modo fiesta', texto: '¡Cinco clics! Ya sabes dónde encontrarme.' };
+    const e = escenaVisible.value;
+    if (e !== escena.value && ESCENAS[e]?.mensaje) return { etiqueta: ESCENAS[e].etiqueta, texto: ESCENAS[e].mensaje };
+    return mensaje.value;
+});
 
 function mostrarGlobo(segundos = 5) {
     globo.value = true;
@@ -52,22 +71,28 @@ function mostrarGlobo(segundos = 5) {
     if (segundos) timerGlobo = setTimeout(() => (globo.value = false), segundos * 1000);
 }
 
-// El globito sale solo cuando cambia el momento, no en cada pestaña que se abre.
+// El globito sale solo cuando cambia el momento o la festividad, no en cada pestaña que se abre.
+const claveMomento = computed(() => `${momento.value.id}|${temporada.value?.id ?? ''}`);
 function avisarSiCambio() {
-    if (leer(CLAVE_MOMENTO) === momento.value.id) return;
-    guardar(CLAVE_MOMENTO, momento.value.id);
+    if (leer(CLAVE_MOMENTO) === claveMomento.value) return;
+    guardar(CLAVE_MOMENTO, claveMomento.value);
     if (modo.value === 'cerrado') mostrarGlobo();
 }
 onMounted(avisarSiCambio);
-watch(() => momento.value.id, () => {
+watch(claveMomento, avisarSiCambio);
+// Cambia el dibujo: el anterior se va hacia abajo y entra el nuevo.
+watch([escena, () => momento.value.id], () => {
     cambiando.value = 'sale';
     setTimeout(() => {
         cambiando.value = 'entra';
         setTimeout(() => (cambiando.value = ''), 700);
     }, 350);
-    avisarSiCambio();
 });
-onBeforeUnmount(() => clearTimeout(timerGlobo));
+onBeforeUnmount(() => {
+    clearTimeout(timerGlobo);
+    clearTimeout(timerFiesta);
+    clearTimeout(timerClic);
+});
 
 // ---- abrir / cerrar
 async function abrir(nuevo = 'lateral') {
@@ -76,7 +101,37 @@ async function abrir(nuevo = 'lateral') {
     await nextTick();
     chat.value?.enfocar();
 }
-const cerrar = () => (modo.value = 'cerrado');
+// Al cerrar el chat se vuelve a sortear la escena del momento.
+function cerrar() {
+    modo.value = 'cerrado';
+    sortear();
+}
+
+// Un clic abre; cinco clics rápidos (equipo EPA) activan el modo fiesta.
+let clics = 0;
+function alClic() {
+    // Un cliente abre al instante; el equipo EPA espera a ver si son varios clics.
+    if (!esEpa.value) {
+        abrir();
+        return;
+    }
+    clics++;
+    clearTimeout(timerClic);
+    if (clics >= 5) {
+        clics = 0;
+        fiesta.value = true;
+        mostrarGlobo(5);
+        clearTimeout(timerFiesta);
+        timerFiesta = setTimeout(() => (fiesta.value = false), 5000);
+        return;
+    }
+    timerClic = setTimeout(() => {
+        if (clics) {
+            clics = 0;
+            abrir();
+        }
+    }, 300);
+}
 
 function alTeclear(e) {
     if (e.key === 'Escape' && modo.value !== 'cerrado') cerrar();
@@ -92,20 +147,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', alTeclear));
         <button
             type="button"
             class="lanzador"
-            :aria-label="`Abrir el asistente · ${momento.etiqueta}`"
-            @click="abrir()"
-            @mouseenter="mostrarGlobo(0)"
-            @mouseleave="globo = false"
+            :class="{ 'con-escena': escenaVisible }"
+            :aria-label="`Abrir el asistente · ${textoGlobo.etiqueta}`"
+            @click="alClic"
+            @mouseenter="encima = true; mostrarGlobo(0)"
+            @mouseleave="encima = false; globo = false"
             @focus="mostrarGlobo(0)"
             @blur="globo = false"
         >
             <span class="lanzador-cuerpo" :class="cambiando">
-                <Monstruo :nombre="momento.monstruo" :accesorio="momento.accesorio" :tam="74" animacion="flota" />
+                <Escena v-if="escenaVisible" :nombre="escenaVisible" :ancho="150" class="lanzador-escena" />
+                <Monstruo v-else :nombre="monstruo.nombre" :accesorio="monstruo.accesorio" :tam="74" animacion="flota" />
             </span>
-            <span class="lanzador-sombra" />
+            <span v-if="!escenaVisible" class="lanzador-sombra" />
         </button>
-        <div class="globo" :class="{ visible: globo }" role="status">
-            <b class="mono">{{ momento.etiqueta }}</b>{{ textoGlobo }}
+        <div class="globo" :class="{ visible: globo, 'con-escena': escenaVisible }" role="status">
+            <b class="mono">{{ textoGlobo.etiqueta }}</b>{{ textoGlobo.texto }}
         </div>
     </template>
 
@@ -175,10 +232,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', alTeclear));
     background: none;
     cursor: pointer;
 }
+.lanzador.con-escena {
+    width: auto;
+    bottom: 18px;
+}
 .lanzador-cuerpo {
     display: block;
 }
-.lanzador:hover .lanzador-cuerpo :deep(svg) {
+.lanzador-escena :deep(svg) {
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+}
+.lanzador.con-escena:hover .lanzador-escena :deep(svg) {
+    border-color: var(--amber);
+}
+.lanzador:not(.con-escena):hover .lanzador-cuerpo :deep(svg) {
     animation: lanzador-saludo 0.45s ease-in-out infinite alternate;
     transform-origin: 50% 90%;
 }
@@ -228,6 +296,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', alTeclear));
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--amber);
+}
+.globo.con-escena {
+    right: 190px;
+    bottom: 60px;
 }
 .globo.visible {
     opacity: 1;
@@ -342,7 +414,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', alTeclear));
 }
 @media (prefers-reduced-motion: reduce) {
     .lanzador-cuerpo,
-    .lanzador:hover .lanzador-cuerpo :deep(svg),
+    .lanzador:not(.con-escena):hover .lanzador-cuerpo :deep(svg),
     .globo {
         animation: none !important;
         transition: none !important;

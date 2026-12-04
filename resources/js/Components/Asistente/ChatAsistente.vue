@@ -3,8 +3,9 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import { cargarConversacion, markdown, preguntar } from '@/asistente';
 import CreativosAsistente from '@/Components/Asistente/CreativosAsistente.vue';
+import Escena from '@/Components/Asistente/Escena.vue';
 import Monstruo from '@/Components/Asistente/Monstruo.vue';
-import { CREW, PAPEL, PREGUNTAS_CLIENTE, PREGUNTAS_EPA, usarMomento } from '@/Components/Asistente/monstruos';
+import { CREW, PAPEL, PREGUNTAS_CLIENTE, PREGUNTAS_EPA, configurarMonstruos, usarMomento } from '@/Components/Asistente/monstruos';
 
 // Conversación con el Asistente (2026-12-04). La usan el panel flotante y la
 // pestaña Asistente. `conversacionId` (v-model) es la conversación abierta;
@@ -21,17 +22,19 @@ const emit = defineEmits(['update:conversacionId', 'actualizada']);
 const esEpa = computed(() => usePage().props.auth?.user?.rol !== 'cliente');
 // Sin llave de Anthropic responde el modo básico (reglas, sin IA).
 const conIa = computed(() => !!usePage().props.asistenteConIa);
-// Monstruitos (2026-12-04): el del momento del día encabeza la bienvenida;
-// a un cliente solo se le sugieren preguntas de creativos.
-const momento = usarMomento();
+// Monstruitos (2026-12-04): la escena del momento (la misma del botón) o el
+// monstruo del momento encabezan la bienvenida; a un cliente solo se le
+// sugieren preguntas de creativos.
+configurarMonstruos({ esEpa: esEpa.value, pais: props.pais });
+const { escena, monstruo, mensaje } = usarMomento();
 const sugerencias = computed(() => (esEpa.value ? PREGUNTAS_EPA : PREGUNTAS_CLIENTE));
-const mensajeMomento = computed(() => (esEpa.value ? momento.value.mensaje : momento.value.cliente));
 // El del momento va primero y más grande (el dormido de noche cuenta como el peludo).
 const crew = computed(() => {
-    const actual = momento.value.monstruo === 'peludoDormido' ? 'peludo' : momento.value.monstruo;
+    const propio = monstruo.value;
+    const actual = propio.nombre === 'peludoDormido' ? 'peludo' : propio.nombre;
     return [actual, ...CREW.filter((n) => n !== actual)].map((n) => ({
-        nombre: n === actual ? momento.value.monstruo : n,
-        accesorio: n === actual ? momento.value.accesorio : '',
+        nombre: n === actual ? propio.nombre : n,
+        accesorio: n === actual ? propio.accesorio : '',
         actual: n === actual,
     }));
 });
@@ -157,7 +160,8 @@ defineExpose({ enfocar: () => campo.value?.focus() });
             <p v-if="cargandoHistorial" class="chat-vacio">Cargando conversación…</p>
 
             <div v-else-if="!mensajes.length" class="chat-bienvenida">
-                <div class="crew">
+                <Escena v-if="escena" :nombre="escena" :ancho="compacto ? 300 : 340" class="escena-bienvenida" />
+                <div v-else class="crew">
                     <Monstruo
                         v-for="(m, k) in crew"
                         :key="m.nombre"
@@ -168,10 +172,10 @@ defineExpose({ enfocar: () => campo.value?.focus() });
                         :style="{ '--retraso': `${k * 0.25}s` }"
                     />
                 </div>
-                <span class="momento mono">{{ momento.etiqueta }}</span>
+                <span class="momento mono">{{ mensaje.etiqueta }}</span>
                 <p class="chat-bienvenida-titulo">¿Qué quieres saber?</p>
                 <p class="chat-bienvenida-texto">
-                    {{ mensajeMomento }}<br>
+                    {{ mensaje.texto }}<br>
                     {{ esEpa ? 'Pregunta por creativos, cargas de datos, venta real, control de gasto o el historial de cambios.' : 'Pregunta por tus creativos: cuáles funcionan mejor, cómo van contra el mes anterior o cómo le fue a uno en particular.' }}
                 </p>
                 <div class="chat-sugerencias">
@@ -443,6 +447,15 @@ defineExpose({ enfocar: () => campo.value?.focus() });
     margin: 6px 2px 0;
     font-size: 0.68rem;
     color: var(--text-faint);
+}
+.escena-bienvenida {
+    max-width: 100%;
+    margin-bottom: 16px;
+}
+.escena-bienvenida :deep(svg) {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
 }
 .crew {
     display: flex;

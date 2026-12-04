@@ -142,7 +142,8 @@ class AsistenteService
 
         $texto = trim(implode("\n\n", $textos)) ?: 'No encontré qué responder. ¿Puedes reformular la pregunta?';
         // Los creativos que la respuesta nombra se muestran con su imagen.
-        $creativos = AdjuntosCreativos::mencionados($candidatos, $texto);
+        $ids = AdjuntosCreativos::mencionados($candidatos, $texto);
+        $creativos = AdjuntosCreativos::paraGuardar($candidatos, $ids);
         $mensaje = $conversacion->mensajes()->create([
             'rol' => 'assistant',
             'contenido' => $texto,
@@ -156,7 +157,7 @@ class AsistenteService
             'texto' => $texto,
             'mensajeId' => $mensaje->id,
             'conversacionId' => $conversacion->id,
-            'creativos' => AdjuntosCreativos::enOrden($creativos, $this->adjuntos->cargar($creativos)),
+            'creativos' => AdjuntosCreativos::enOrden($creativos, $this->adjuntos->cargar($ids)),
         ]);
 
         return $mensaje;

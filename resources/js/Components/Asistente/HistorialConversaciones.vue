@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { nextTick, onMounted, ref } from 'vue';
 import Monstruo from '@/Components/Asistente/Monstruo.vue';
 import { PAPEL } from '@/Components/Asistente/monstruos';
 import { eliminarConversacion, listarConversaciones } from '@/asistente';
@@ -43,6 +43,16 @@ async function borrar(c) {
     }
 }
 
+// Elegir la que ya está abierta la vuelve a cargar (antes no hacía nada).
+async function elegir(c) {
+    borrando.value = null;
+    if (c.id === props.modelValue) {
+        emit('update:modelValue', null);
+        await nextTick();
+    }
+    emit('update:modelValue', c.id);
+}
+
 const fecha = (iso) => (iso ? new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '');
 
 defineExpose({ refrescar, tiene: (id) => lista.value.some((c) => c.id === id) });
@@ -57,7 +67,7 @@ defineExpose({ refrescar, tiene: (id) => lista.value.some((c) => c.id === id) })
         </div>
         <ul class="historial-lista">
             <li v-for="c in lista" :key="c.id" class="historial-item" :class="{ activo: c.id === modelValue }">
-                <button type="button" class="historial-abrir" @click="emit('update:modelValue', c.id); borrando = null">
+                <button type="button" class="historial-abrir" @click="elegir(c)">
                     <span class="historial-titulo">{{ c.titulo }}</span>
                     <span class="historial-fecha mono">{{ fecha(c.actualizada) }}</span>
                 </button>
