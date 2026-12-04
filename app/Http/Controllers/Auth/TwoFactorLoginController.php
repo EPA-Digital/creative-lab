@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auditoria;
+use App\Services\DispositivosConfiables;
 use App\Services\TotpService;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Http\RedirectResponse;
@@ -25,15 +26,22 @@ use Inertia\Response;
  */
 class TwoFactorLoginController extends Controller
 {
-    public function __construct(private readonly TotpService $totp) {}
+    public function __construct(private readonly TotpService $totp, private readonly DispositivosConfiables $dispositivos) {}
 
     public function show(Request $request): Response|RedirectResponse
     {
-        if (! $this->usuarioPendiente($request)) {
+        $usuario = $this->usuarioPendiente($request);
+        if (! $usuario) {
             return redirect()->route('login');
         }
 
-        return Inertia::render('Auth/VerificarTotp');
+        // Navegador de confianza (2026-12-04): la contraseña o Google ya se
+        // validaron; el código no se vuelve a pedir aquí por 30 días.
+        if ($this->dispositivos->esConfiable($usuario, $request)) {
+            return $this->completar($request, $usuario, ['navegador_confiable' => true]);
+        }
+
+        return Inertia::render('Auth/VerificarTotp', ['diasConfianza' => DispositivosConfiables::DIAS]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -46,7 +54,7 @@ class TwoFactorLoginController extends Controller
             ]);
         }
 
-        $data = $request->validate(['codigo' => ['required', 'string']]);
+        $data = $request->validate(['codigo' => ['required', 'string'], 'confiar' => ['nullable', 'boolean']]);
 
         $throttleKey = Str::lower($usuario->email).'|'.$request->ip();
 
@@ -70,11 +78,20 @@ class TwoFactorLoginController extends Controller
         }
 
         RateLimiter::clear($throttleKey);
+        if ($request->boolean('confiar')) {
+            $this->dispositivos->confiar($usuario, $request);
+        }
+
+        return $this->completar($request, $usuario, ['con_recuperacion' => $conRecuperacion, 'confio_navegador' => $request->boolean('confiar')]);
+    }
+
+    private function completar(Request $request, User $usuario, array $detalle): RedirectResponse
+    {
         $request->session()->forget(['2fa.pendiente_user_id', '2fa.expira_en']);
 
         Auth::login($usuario);
         $request->session()->regenerate();
-        Auditoria::registrar('login.exito', $usuario, detalle: ['con_recuperacion' => $conRecuperacion]);
+        Auditoria::registrar('login.exito', $usuario, detalle: $detalle);
 
         return redirect()->intended(route('landing', absolute: false));
     }

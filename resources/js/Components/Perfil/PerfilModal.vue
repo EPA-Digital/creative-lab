@@ -33,6 +33,7 @@ watch(() => props.show, async (abierto) => {
     form.avatar_color = props.usuario.avatar_color || COLORES[0];
     foto.value = props.usuario.foto ?? null;
     errores.value = {};
+    cargarDispositivos();
     document.addEventListener('keydown', alTeclear);
     await nextTick();
     campoNombre.value?.focus();
@@ -83,6 +84,30 @@ async function quitarFoto() {
     if (!ok) return;
     foto.value = null;
     router.reload({ only: ['auth'] });
+}
+
+// Navegadores de confianza (2026-12-04): no piden el código de 2FA por 30 días.
+const dispositivos = ref([]);
+async function cargarDispositivos() {
+    try {
+        dispositivos.value = (await axios.get('/perfil/dispositivos')).data.dispositivos;
+    } catch {
+        dispositivos.value = [];
+    }
+}
+const fechaCorta = (iso) => (iso ? new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '—');
+
+async function quitarDispositivo(d) {
+    const ok = await confirmar({
+        tipo: 'advertencia',
+        titulo: d ? `¿Dejar de confiar en ${d.nombre}?` : '¿Dejar de confiar en todos tus navegadores?',
+        texto: d?.actual || !d
+            ? 'La próxima vez que inicies sesión aquí te pediremos el código de tu app de autenticación.'
+            : 'La próxima vez que inicies sesión en ese navegador te pediremos el código.',
+        confirmar: 'Sí, quitar',
+        accion: () => axios.delete(d ? `/perfil/dispositivos/${d.id}` : '/perfil/dispositivos'),
+    });
+    if (ok) cargarDispositivos();
 }
 
 async function guardar() {
@@ -165,6 +190,19 @@ async function guardar() {
                     <input v-model="form.puesto" class="perfil-input" :class="{ err: errores.puesto }" type="text" maxlength="80" placeholder="Ej. Analista de performance" autocomplete="organization-title">
                     <span v-if="errores.puesto" class="perfil-error">{{ errores.puesto }}</span>
                 </label>
+
+                <div v-if="dispositivos.length" class="perfil-campo">
+                    <span class="perfil-label mono">Navegadores de confianza</span>
+                    <span class="perfil-hint">No te piden el código de 2FA durante 30 días.</span>
+                    <ul class="perfil-dispositivos">
+                        <li v-for="d in dispositivos" :key="d.id">
+                            <span class="perfil-dispositivo-nombre">{{ d.nombre }}<span v-if="d.actual" class="perfil-dispositivo-actual mono">Este</span></span>
+                            <span class="perfil-dispositivo-meta mono">Último uso {{ fechaCorta(d.ultimoUso) }} · vence {{ fechaCorta(d.expira) }}</span>
+                            <button type="button" class="perfil-link" @click="quitarDispositivo(d)">Quitar</button>
+                        </li>
+                    </ul>
+                    <button v-if="dispositivos.length > 1" type="button" class="perfil-link perfil-quitar-todos" @click="quitarDispositivo(null)">Quitar todos</button>
+                </div>
 
                 <p v-if="errores.general" class="perfil-error">{{ errores.general }}</p>
 
@@ -371,5 +409,50 @@ async function guardar() {
 .perfil-link:focus-visible {
     outline: 2px solid var(--amber);
     outline-offset: 2px;
+}
+
+.perfil-dispositivos {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.perfil-dispositivos li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 2px 10px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+.perfil-dispositivo-nombre {
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.perfil-dispositivo-actual {
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: color-mix(in srgb, var(--mint) 20%, transparent);
+    color: var(--mint);
+}
+.perfil-dispositivo-meta {
+    grid-column: 1;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+.perfil-dispositivos .perfil-link {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+.perfil-quitar-todos {
+    align-self: flex-start;
 }
 </style>

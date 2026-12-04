@@ -263,6 +263,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/perfil/actividad', [PerfilController::class, 'actividad'])->name('perfil.actividad');
     Route::post('/perfil/foto', [PerfilController::class, 'subirFoto'])->name('perfil.foto.store');
     Route::delete('/perfil/foto', [PerfilController::class, 'quitarFoto'])->name('perfil.foto.destroy');
+    Route::get('/perfil/dispositivos', [PerfilController::class, 'dispositivos'])->name('perfil.dispositivos');
+    Route::delete('/perfil/dispositivos/{id?}', [PerfilController::class, 'quitarDispositivos'])->whereNumber('id')->name('perfil.dispositivos.destroy');
     Route::get('/usuarios/{usuario}/foto', [PerfilController::class, 'foto'])->name('usuarios.foto');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
