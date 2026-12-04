@@ -1,15 +1,23 @@
 <?php
 
+use Anthropic\Core\Exceptions\AuthenticationException;
 use App\Models\AsistenteConversacion;
+use App\Models\AsistenteMensaje;
 use App\Models\Creativo;
 use App\Models\Pais;
 use App\Models\Resultado;
 use App\Models\User;
 use App\Services\Asistente\AdjuntosCreativos;
 use App\Services\Asistente\ClienteChat;
+use App\Services\Asistente\ClienteChatAnthropic;
+use App\Services\Asistente\ClienteChatConRespaldo;
 use App\Services\Asistente\ConsultaNoPermitida;
 use App\Services\Asistente\ContextoAsistente;
 use App\Services\Asistente\HerramientasAsistente;
+use App\Services\Fuentes\ControlGasto;
+use Carbon\CarbonImmutable;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 /**
@@ -270,4 +278,83 @@ it('"el mejor" pide uno solo y "los mejores" la lista', function () {
 
     expect(preguntaBasica($this->cliente, '¿Cuáles son los mejores creativos de noviembre 2026 por CAC?'))->toContain('| 2 | CHIELERA |');
     expect(preguntaBasica($this->cliente, 'Los 1 peores por CAC de noviembre 2026'))->toContain('El peor creativo por **CAC**');
+});
+
+/** Claude que falla siempre con el error dado; cuenta cuántas veces lo llamaron. */
+function iaQueFalla(Throwable $error): object
+{
+    return new class($error) extends ClienteChatAnthropic
+    {
+        public int $llamadas = 0;
+
+        public function __construct(private Throwable $error) {}
+
+        public function responder(array $system, array $mensajes, array $herramientas, callable $alTexto): array
+        {
+            $this->llamadas++;
+            throw $this->error;
+        }
+    };
+}
+
+it('si Anthropic rechaza la llave responde el modo básico y deja de intentarlo un rato', function () {
+    config(['services.anthropic.api_key' => 'llave-de-prueba']);
+    $rechazo = new AuthenticationException(new Request('POST', 'https://api.example.test/v1/messages'), new Response(401));
+    $ia = iaQueFalla($rechazo);
+    $this->app->instance(ClienteChatAnthropic::class, $ia);
+
+    $this->actingAs($this->cliente)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => 'Resumen de noviembre 2026'])->streamedContent();
+    $this->actingAs($this->cliente)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => 'Resumen de octubre 2026'])->streamedContent();
+
+    $respuestas = AsistenteMensaje::where('rol', 'assistant')->pluck('contenido');
+    expect($respuestas)->toHaveCount(2)
+        ->and($respuestas[0])->toContain('**México, noviembre 2026**')->not->toContain('servicio de IA')
+        ->and($ia->llamadas)->toBe(1)
+        ->and(ClienteChatConRespaldo::iaDisponible())->toBeFalse();
+    $this->actingAs($this->cliente)->get('/tada/pais/mexico/asistente')->assertInertia(fn ($p) => $p->where('asistenteConIa', false));
+});
+
+it('si Anthropic no responde un momento, esa vez contesta el modo básico y la siguiente vuelve a intentar', function () {
+    config(['services.anthropic.api_key' => 'llave-de-prueba']);
+    $ia = iaQueFalla(new RuntimeException('timeout'));
+    $this->app->instance(ClienteChatAnthropic::class, $ia);
+
+    $this->actingAs($this->cliente)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => 'Resumen de noviembre 2026'])->streamedContent();
+    $this->actingAs($this->cliente)->post('/tada/pais/mexico/asistente/preguntar', ['pregunta' => 'Resumen de octubre 2026'])->streamedContent();
+
+    expect($ia->llamadas)->toBe(2)->and(ClienteChatConRespaldo::iaDisponible())->toBeTrue();
+});
+
+it('EPA: gasto del último día y campañas que se apagaron o encendieron', function () {
+    $this->app->instance(ControlGasto::class, new class extends ControlGasto
+    {
+        public function armar(int $paisId, string $pais, ?string $al = null, ?CarbonImmutable $hoy = null): array
+        {
+            $fechas = ['2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30'];
+            $serie = fn (array $gastos) => array_map(fn ($g) => [$g, 0, 0, 0, 0], $gastos);
+            $campania = fn (string $nombre, array $gastos) => ['k' => $nombre, 'campania' => $nombre, 'nombre' => null, 'medio' => 'meta', 'funnel' => 'CNV', 'status' => null, 'responsable' => null, 'budget' => null, 'serie' => $serie($gastos)];
+
+            return [
+                'alertasCuenta' => [], 'fechas' => $fechas, 'corte' => '2026-11-30', 'ultimoCosto' => '2026-11-30', 'ultimoAf' => '2026-11-30',
+                'plan' => null, 'revisadas' => (object) [],
+                'campanias' => [
+                    $campania('SIEMPRE', [10, 10, 10, 10, 10, 10, 30]),
+                    $campania('APAGADA', [5, 5, 5, 5, 5, 0, 0]),
+                    $campania('NUEVA', [0, 0, 0, 0, 0, 0, 20]),
+                ],
+            ];
+        }
+    });
+
+    $dia = preguntaBasica($this->epa, 'Podrías darme el gasto de hoy');
+    expect($dia)->toContain('El último día completo en **México** es el 30 de noviembre: **$50.00** (+400.0% vs el día anterior, $10.00)')
+        ->toContain('| SIEMPRE | meta | $30.00 |');
+
+    $cambios = preguntaBasica($this->epa, '¿Alguna campaña se apagó o encendió de manera reciente?');
+    expect($cambios)->toContain('**Dejaron de gastar (1)**')->toContain('APAGADA (meta): último gasto el 28 de noviembre')
+        ->toContain('**Empezaron a gastar (1)**')->toContain('NUEVA (meta): empezó a gastar el 30 de noviembre')
+        ->not->toContain('SIEMPRE');
+
+    // Un cliente no ve control de gasto.
+    expect(preguntaBasica($this->cliente, '¿Alguna campaña se apagó?'))->toContain('no está disponible para tu usuario');
 });

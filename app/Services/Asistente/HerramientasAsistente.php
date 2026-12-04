@@ -152,7 +152,7 @@ final class HerramientasAsistente
             ],
             [
                 'name' => 'control_gasto',
-                'description' => 'Control de gasto por campaña: alertas abiertas, gasto e instalaciones/NC/órdenes de los últimos 7 días y del mes al corte, budget planeado y responsable.',
+                'description' => 'Control de gasto por campaña: alertas abiertas, gasto del último día con datos completos y día por día de la última semana (para ver qué campañas se apagaron o encendieron), instalaciones/NC/órdenes de los últimos 7 días y del mes al corte, budget planeado y responsable. El gasto de hoy todavía no está cargado: el dato más reciente es el del corte.',
                 'input_schema' => [
                     'type' => 'object',
                     'properties' => ['pais' => $pais, 'al' => ['type' => 'string', 'description' => 'Fecha de corte YYYY-MM-DD. Por omisión, el último día con datos completos.']],
@@ -531,6 +531,9 @@ final class HerramientasAsistente
                 'budget' => $c['budget'],
                 'ultimos_7_dias' => $sumar($c['serie'], $semana),
                 'mes_al_corte' => $sumar($c['serie'], $mes),
+                // Gasto día por día de la última semana (el más viejo primero):
+                // deja ver qué campaña dejó de gastar o empezó a gastar.
+                'gasto_por_dia' => array_values(array_map(fn ($i) => round((float) ($c['serie'][$i][0] ?? 0), 2), $semana)),
             ])
             ->sortByDesc(fn ($c) => $c['mes_al_corte']['gasto'])
             ->values();
@@ -541,6 +544,7 @@ final class HerramientasAsistente
             'pais' => $pais['nombre'],
             'moneda' => 'USD',
             'corte' => $datos['corte'],
+            'dias_de_gasto_por_dia' => array_values(array_map(fn ($i) => $fechas[$i], $semana)),
             'ultimo_dia_con_costos' => $datos['ultimoCosto'],
             'ultimo_dia_con_appsflyer' => $datos['ultimoAf'],
             'plan' => $datos['plan'],

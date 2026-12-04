@@ -90,7 +90,15 @@ class ClienteChatSinIa implements ClienteChat
         if (preg_match('/\b(carga|cargas|cargue|importacion|importaciones|csv)\b/', $t)) {
             return ['estado_cargas', array_diff_key($base, ['mes' => 1])];
         }
-        if (preg_match('/alerta|control de gasto|presupuesto|budget|ultimos 7|ultima semana|ayer/', $t)) {
+        // Campañas que se apagaron o encendieron, según su gasto diario.
+        if (preg_match('/se apag|apago|apagaron|apagada|encendi|encendio|encendieron|prendi|prendieron|pausad|reactiv|dejo de gastar|dejaron de gastar|empezo a gastar|empezaron a gastar/', $t)) {
+            return ['control_gasto', [...array_diff_key($base, ['mes' => 1]), 'vista' => 'cambios']];
+        }
+        // El gasto de un día ("gasto de hoy / de ayer").
+        if (preg_match('/\b(hoy|ayer|gasto del dia|gasto diario|ultimo dia)\b/', $t) && ! preg_match('/alerta/', $t)) {
+            return ['control_gasto', [...array_diff_key($base, ['mes' => 1]), 'vista' => 'dia']];
+        }
+        if (preg_match('/alerta|control de gasto|presupuesto|budget|ultimos 7|ultima semana/', $t)) {
             return ['control_gasto', array_diff_key($base, ['mes' => 1])];
         }
         if (preg_match('/venta real|conciliacion|cuadra|cuadran/', $t)) {
@@ -322,7 +330,11 @@ class ClienteChatSinIa implements ClienteChat
             'meses_disponibles' => "Meses con datos en **{$d['pais']}**: ".implode(', ', array_map(fn ($m) => $this->mesLegible($m), $d['meses'])).'.',
             'estado_cargas' => $this->fCargas($d),
             'venta_real' => $this->fVentaReal($d),
-            'control_gasto' => $this->fControl($d),
+            'control_gasto' => match ($input['vista'] ?? null) {
+                'dia' => $this->fGastoDelDia($d),
+                'cambios' => $this->fCambiosCampanias($d),
+                default => $this->fControl($d),
+            },
             'historial_cambios' => $this->fHistorial($d),
             default => 'Listo.',
         };
@@ -585,6 +597,92 @@ class ClienteChatSinIa implements ClienteChat
         ], array_slice($d['campanias'], 0, 10));
 
         return $texto."\n**Campañas con más gasto en el mes**\n\n".$this->tabla(['Campaña', 'Medio', 'Gasto 7 días', 'Gasto mes', 'NC mes', 'CAC mes', 'Budget'], $filas);
+    }
+
+    /** "¿Cuál fue el gasto de hoy?": el último día con datos completos. */
+    private function fGastoDelDia(array $d): string
+    {
+        $dias = $d['dias_de_gasto_por_dia'] ?? [];
+        if ($dias === [] || $d['campanias'] === []) {
+            return "No hay gasto diario cargado para **{$d['pais']}**.";
+        }
+        $ultimo = count($dias) - 1;
+        $delDia = fn (int $i) => array_sum(array_map(fn ($c) => $c['gasto_por_dia'][$i] ?? 0, $d['campanias']));
+        $total = $delDia($ultimo);
+        $anterior = $ultimo > 0 ? $delDia($ultimo - 1) : null;
+        $fecha = $this->fechaLegible($dias[$ultimo]);
+        $hoy = CarbonImmutable::now('America/Mexico_City')->toDateString();
+
+        // Sin gasto registrado ese día: decirlo, no responder "$0.00".
+        if ($total == 0) {
+            $costos = $d['ultimo_dia_con_costos'] ?? null;
+
+            return "No hay gasto registrado en **{$d['pais']}** el {$fecha}, que es el último día con costos y AppsFlyer completos."
+                .($costos ? " El último día con costos cargados es el {$this->fechaLegible($costos)}; si es reciente, falta cargar AppsFlyer para cerrar el día." : ' Revisa que los costos estén cargados.');
+        }
+
+        $texto = ($dias[$ultimo] < $hoy ? 'El gasto de hoy todavía no está cargado. ' : '')
+            ."El último día completo en **{$d['pais']}** es el {$fecha}: **{$this->valor('gasto', $total)}**"
+            .($anterior ? ' ('.$this->pct($total, $anterior).' vs el día anterior, '.$this->valor('gasto', $anterior).')' : '').'.';
+
+        $top = collect($d['campanias'])->filter(fn ($c) => ($c['gasto_por_dia'][$ultimo] ?? 0) > 0)
+            ->sortByDesc(fn ($c) => $c['gasto_por_dia'][$ultimo])->take(8)
+            ->map(fn ($c) => [$c['nombre'] ?: $c['campania'], (string) $c['medio'], $this->valor('gasto', $c['gasto_por_dia'][$ultimo])])->values()->all();
+        if ($top) {
+            $texto .= "\n\n**Campañas con más gasto ese día**\n\n".$this->tabla(['Campaña', 'Medio', 'Gasto'], $top);
+        }
+        if (($d['campanias_omitidas'] ?? 0) > 0) {
+            $texto .= "\n\n_El total considera las 40 campañas con más gasto del mes; hay {$d['campanias_omitidas']} más pequeñas._";
+        }
+
+        return $texto;
+    }
+
+    /** "¿Alguna campaña se apagó o encendió?": según su gasto día por día de la última semana. */
+    private function fCambiosCampanias(array $d): string
+    {
+        $dias = $d['dias_de_gasto_por_dia'] ?? [];
+        if (count($dias) < 3) {
+            return "No hay suficiente gasto diario en **{$d['pais']}** para ver cambios.";
+        }
+        $corteIdx = count($dias) - 2; // los últimos 2 días contra los anteriores
+        $apagadas = [];
+        $encendidas = [];
+        foreach ($d['campanias'] as $c) {
+            $serie = $c['gasto_por_dia'] ?? [];
+            $antes = array_sum(array_slice($serie, 0, $corteIdx));
+            $despues = array_sum(array_slice($serie, $corteIdx));
+            $nombre = ($c['nombre'] ?: $c['campania']).' ('.$c['medio'].')';
+            if ($antes > 0 && $despues == 0) {
+                $ultimoConGasto = max(array_keys(array_filter(array_slice($serie, 0, $corteIdx), fn ($g) => $g > 0)));
+                $apagadas[] = "- {$nombre}: último gasto el {$this->fechaLegible($dias[$ultimoConGasto])}";
+            } elseif ($antes == 0 && $despues > 0) {
+                $primero = $corteIdx + min(array_keys(array_filter(array_slice($serie, $corteIdx), fn ($g) => $g > 0)));
+                $encendidas[] = "- {$nombre}: empezó a gastar el {$this->fechaLegible($dias[$primero])}";
+            }
+        }
+
+        $rango = $this->fechaLegible($dias[0]).' al '.$this->fechaLegible(end($dias));
+        if (! $apagadas && ! $encendidas) {
+            return "En **{$d['pais']}** ninguna campaña se apagó ni se encendió del {$rango}, según su gasto diario.";
+        }
+        $partes = ["Cambios en **{$d['pais']}** del {$rango}, según el gasto diario:"];
+        if ($apagadas) {
+            $partes[] = '**Dejaron de gastar ('.count($apagadas).")**\n".implode("\n", $apagadas);
+        }
+        if ($encendidas) {
+            $partes[] = '**Empezaron a gastar ('.count($encendidas).")**\n".implode("\n", $encendidas);
+        }
+        $partes[] = '_Se ve por el gasto, no por el estado en la plataforma: una campaña sin gasto puede estar activa sin entregar._';
+
+        return implode("\n\n", $partes);
+    }
+
+    private function fechaLegible(string $fecha): string
+    {
+        $f = CarbonImmutable::parse($fecha);
+
+        return $f->day.' de '.self::NOMBRE_MES[$f->month];
     }
 
     private function fHistorial(array $d): string
