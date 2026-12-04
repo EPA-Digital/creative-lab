@@ -3,6 +3,7 @@
 use App\Http\Controllers\AnalisisCreativoController;
 use App\Models\Creativo;
 use App\Models\Resultado;
+use App\Services\CardsCreativos;
 use App\Services\Ingesta\VentaRealYAgrupacion;
 
 /**
@@ -69,7 +70,7 @@ it('consolida por arte+funnel el mismo caso real de Panamá (RGB-GOLDEN, CNV y C
         creativoConResultado(4, '120245817325530680', 'RGB-GOLDEN', 'CONS', 2.85, 0),
     ]);
 
-    $cards = metodoPrivado($controller, 'cardsDesdeMes')->invoke($controller, $creativos);
+    $cards = CardsCreativos::desdeMes($creativos);
     expect($cards)->toHaveCount(4);
 
     $agrupado = VentaRealYAgrupacion::agruparPorArteYFunnel($cards);
@@ -109,7 +110,7 @@ it('un arte sin par en su etapa sigue como grupo de 1 miembro (nunca se mezcla c
         creativoConResultado(1, '111', 'ARTE-UNICO', 'AWA', 50.0, 0),
     ]);
 
-    $cards = metodoPrivado($controller, 'cardsDesdeMes')->invoke($controller, $creativos);
+    $cards = CardsCreativos::desdeMes($creativos);
     $agrupado = VentaRealYAgrupacion::agruparPorArteYFunnel($cards);
     $json = metodoPrivado($controller, 'cardAJson')->invoke($controller, $agrupado['cards'][0], '2026-07');
 
@@ -126,7 +127,7 @@ it('un creativo sin arte clasificado queda "Sin clasificar" -> funnel null en el
     $creativo->funnel = null;
     $creativos = collect([$creativo]);
 
-    $cards = metodoPrivado($controller, 'cardsDesdeMes')->invoke($controller, $creativos);
+    $cards = CardsCreativos::desdeMes($creativos);
     expect($cards[0]['etapaFunnel'])->toBe('Sin clasificar');
 
     $agrupado = VentaRealYAgrupacion::agruparPorArteYFunnel($cards);
@@ -141,7 +142,7 @@ it('no suma el mismo arte de Meta y TikTok en una sola card (Perú, RETO-CERVECE
     $tiktok = creativoConResultado(2, '1860211432844306', 'VID-AON-20MAR-CUPON24-RETO-CERVECERO', 'LOY', 145.85, 5);
     $tiktok->plataforma = 'tiktok';
 
-    $cards = metodoPrivado($controller, 'cardsDesdeMes')->invoke($controller, collect([$meta, $tiktok]));
+    $cards = CardsCreativos::desdeMes(collect([$meta, $tiktok]));
     $agrupado = VentaRealYAgrupacion::agruparPorArteYFunnel($cards);
 
     expect($agrupado['stats']['grupos'])->toBe(2);

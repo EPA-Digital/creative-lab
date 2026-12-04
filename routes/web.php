@@ -3,6 +3,7 @@
 use App\Http\Controllers\AfDataController;
 use App\Http\Controllers\AjustesController;
 use App\Http\Controllers\AnalisisCreativoController;
+use App\Http\Controllers\AsistenteController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\ControlGastoController;
 use App\Http\Controllers\CuentasController;
@@ -67,6 +68,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/inteligencia/grupos', [InteligenciaController::class, 'grupos'])->name('inteligencia.grupos');
         // Video del creativo para el modal (2026-10-06) -- ver VideoCreativoController.
         Route::get('/creativos/{creativo}/video', [VideoCreativoController::class, 'show'])->name('creativos.video');
+
+        // Asistente (chat con IA, 2026-12-04): todos los roles; qué puede
+        // consultar cada uno lo decide HerramientasAsistente.
+        Route::get('/asistente', [AsistenteController::class, 'index'])->name('asistente');
+        Route::get('/asistente/conversaciones', [AsistenteController::class, 'conversaciones'])->name('asistente.conversaciones');
+        Route::get('/asistente/conversaciones/{id}', [AsistenteController::class, 'mensajes'])->whereNumber('id')->name('asistente.mensajes');
+        Route::delete('/asistente/conversaciones/{id}', [AsistenteController::class, 'destroy'])->whereNumber('id')->name('asistente.destroy');
+        Route::post('/asistente/preguntar', [AsistenteController::class, 'preguntar'])->middleware('throttle:asistente')->name('asistente.preguntar');
 
         // Escritura / herramientas de gestión -- EPA únicamente (Gate
         // 'epa', ver AppServiceProvider). Un 'cliente' nunca llega acá ni
