@@ -413,6 +413,71 @@ it('EPA: el gasto de hoy sale de las plataformas, por campaña y contra ayer a l
     expect(preguntaBasica($this->cliente, '¿Cuál es el gasto de hoy?'))->toContain('no está disponible para tu usuario');
 });
 
+it('EPA: el gasto de un día concreto toma por medio la primera fuente con datos', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-07 16:00', 'UTC'));
+    $dia = '2026-12-06';
+    $cp = CuentaPublicitaria::create(['pais_id' => $this->mx->id, 'plataforma' => 'meta', 'id_externo' => '7', 'nombre' => 'MX Meta', 'tipo' => 'tada']);
+    $medios = fn (string $medio, string $origen, string $campania, float $costo) => DB::table('medios_diario')->insert([
+        'cuenta_id' => 1, 'pais_id' => $this->mx->id, 'fecha' => $dia, 'medio' => $medio, 'medio_original' => $medio, 'origen' => $origen,
+        'campania' => $campania, 'costo' => $costo, 'impresiones' => 1000, 'clicks' => 10,
+    ]);
+    // TikTok: viene en el CSV de data.medios y también en Diario (API) -> manda el CSV.
+    $medios('tiktok', 'csv', 'MEX_DTC_TAD_CNV_EPA_TKT-X', 120);
+    $medios('tiktok', 'api', 'MEX_DTC_TAD_CNV_EPA_TKT-X-API', 999);
+    // Meta: sin CSV ni captura -> En vivo.
+    DB::table('plataforma_anuncios_diario')->insert([
+        'cuenta_id' => 1, 'pais_id' => $this->mx->id, 'cuenta_publicitaria_id' => $cp->id, 'plataforma' => 'meta', 'fecha' => $dia,
+        'campania_id' => 'm1', 'campania' => 'MEX_BRD_MLM_AWA_EPA_FB-X', 'anuncio_id' => 'a1', 'costo' => 80, 'impresiones' => 5000, 'clicks' => 50, 'actualizado_en' => '2026-12-07 05:00:00',
+    ]);
+    // Google: solo en Diario (medios_diario de la API).
+    $medios('google-ads', 'api', 'MEX_DTC_TAD_CON_EPA_AW-X', 30);
+    // Apple Search Ads: solo capturado a mano en Medios data.
+    DB::table('medios_gasto_manual')->insert(['cuenta_id' => 1, 'pais_id' => $this->mx->id, 'medio' => 'Apple Search Ads', 'fecha' => $dia, 'gasto' => 15]);
+
+    $r = preguntaBasica($this->epa, '¿cuál fue el costo total del día 6 de dic?');
+    expect($r)->toContain('Gasto total del **6 de diciembre** en **México**: **$245.00** USD')
+        ->toContain('TikTok $120.00')->not->toContain('$999')
+        ->toContain('De eso, $80.00 son campañas BRD.')
+        ->toContain('TikTok: Medios data (CSV)')->toContain('Meta: En vivo')->toContain('Google Ads: Diario')->toContain('Apple Search Ads: Medios data (captura)');
+
+    // Otras formas de decir la fecha, y un día sin gasto.
+    expect(preguntaBasica($this->epa, 'cuanto gastamos el 06/12'))->toContain('**$245.00**');
+    expect(preguntaBasica($this->epa, 'gasto total del 2 de diciembre'))->toContain('No hay gasto registrado el **2 de diciembre**');
+    expect(preguntaBasica($this->cliente, 'costo total del 6 de dic'))->toContain('no está disponible para tu usuario');
+});
+
+it('EPA: compara varios días con su gasto y resultados Paid, y dice cuál fue el mejor', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-07 16:00', 'UTC'));
+    $gasto = fn (string $fecha, string $campania, float $costo) => DB::table('medios_diario')->insert([
+        'cuenta_id' => 1, 'pais_id' => $this->mx->id, 'fecha' => $fecha, 'medio' => 'meta', 'medio_original' => 'meta', 'origen' => 'csv',
+        'campania' => $campania, 'costo' => $costo, 'impresiones' => 1000, 'clicks' => 10,
+    ]);
+    $af = fn (string $fecha, string $fuente, int $nc, int $ordenes) => DB::table('fuentes_appsflyer')->insert([
+        'cuenta_id' => 1, 'pais_id' => $this->mx->id, 'fecha' => $fecha, 'app' => 'app', 'media_source' => 'x', 'campania' => 'x',
+        'installs' => $nc * 2, 'nc' => $nc, 'recompras' => $ordenes - $nc, 'ordenes' => $ordenes, 'fuente_final' => $fuente, 'canal' => 'Facebook Ads',
+    ]);
+    $gasto('2026-12-04', 'MEX_DTC_TAD_CNV_EPA_FB-X', 100);
+    $gasto('2026-12-05', 'MEX_DTC_TAD_CNV_EPA_FB-X', 300);
+    $gasto('2026-12-05', 'MEX_BRD_MLM_AWA_EPA_FB-X', 50); // BRD: cuenta en el gasto, no en el CAC
+    $gasto('2026-12-06', 'MEX_DTC_TAD_CNV_EPA_FB-X', 90);
+    $af('2026-12-04', 'TADA PERFORMANCE', 10, 20);
+    $af('2026-12-05', 'TADA PERFORMANCE', 20, 30);
+    $af('2026-12-05', 'ORGANIC', 500, 900); // no es Paid
+    // El 6 todavía no tiene AppsFlyer.
+
+    $r = preguntaBasica($this->epa, 'dame un resumen de como nos fue los dias 4, 5 y 6 de dic compara cada dia y dime cual fue el mejor');
+    expect($r)->toStartWith('El mejor día fue el **4 de diciembre**: el CAC más bajo ($10.00) con 10 NC.')
+        ->toContain('El que trajo más NC fue el 5 de diciembre (20), pero más caro (CAC $15.00).')
+        ->toContain('| 5 de diciembre | $350.00 | $300.00 | 20 | 30 | $15.00 | $10.00 |')
+        ->toContain('| 6 de diciembre | $90.00 | $90.00 | — | — | — | — |')
+        ->toContain('Sin datos de AppsFlyer todavía: 6 de diciembre. AppsFlyer llega hasta el 5 de diciembre.');
+
+    // Rango y un solo día.
+    expect(preguntaBasica($this->epa, 'compara del 4 al 5 de diciembre'))->toStartWith('El mejor día fue el **4 de diciembre**');
+    expect(preguntaBasica($this->epa, '¿cómo nos fue el 5 de dic?'))
+        ->toContain('Así nos fue el **5 de diciembre** en **México**: gasto **$350.00** ($300.00 de performance, sin BRD), **20 NC**, 30 órdenes y 40 installs Paid; CAC $15.00');
+});
+
 it('"el mejor" sin métrica responde por volumen y por costo; con métrica, solo esa', function () {
     $doble = preguntaBasica($this->cliente, '¿Cuál fue el mejor creativo de noviembre 2026?');
     expect($doble)->toContain('**Por volumen (NC)**')->toContain('El mejor creativo por **NC** en **México**, noviembre 2026, fue **CHIELERA**')

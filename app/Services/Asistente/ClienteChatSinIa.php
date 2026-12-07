@@ -134,6 +134,13 @@ class ClienteChatSinIa implements ClienteChat
             return $this->rankingDoble($t, $base, ['nota_dia' => true]);
         }
 
+        // Días concretos: "cómo nos fue el 4, 5 y 6 de dic, ¿cuál fue el mejor?".
+        $dias = $this->fechas($t);
+        $esCreativos = (bool) preg_match('/creativ|\barte\b|anuncio/', $t) || count($this->meses($t)) >= 2;
+        if (! $esCreativos && (count($dias) >= 2 || ($dias && preg_match('/resumen|como (nos )?(fue|va|le fue)|como estuvo|resultados|\bnc\b|new custom|ordenes|\bcac\b|\bcpo\b|compar|mejor|peor/', $t)))) {
+            return ['comparar_dias', array_filter(['pais' => $base['pais'] ?? null, 'fechas' => $dias])];
+        }
+
         // Lo de EPA se reconoce para todos: si un cliente lo pide, la
         // consulta le responde que no tiene acceso.
         if (preg_match('/\b(carga|cargas|cargue|importacion|importaciones|csv)\b/', $t)) {
@@ -180,6 +187,13 @@ class ClienteChatSinIa implements ClienteChat
                 (bool) preg_match('/medios|plataforma|coinciden/', $t) => 'af_medios',
                 default => null,
             }])];
+        }
+        // El gasto de un día concreto ("¿cuál fue el costo total del 6 de dic?").
+        // Antes caía en el resumen del mes de Creativos y respondía "no hay datos".
+        $fecha = $this->fecha($t);
+        $hoyCdmx = CarbonImmutable::now('America/Mexico_City')->toDateString();
+        if ($fecha && $fecha !== $hoyCdmx && preg_match('/gast|cost|invers|invirti|total|cuanto|spend/', $t) && ! preg_match('/creativ|\barte\b|anuncio/', $t)) {
+            return ['gasto_dia', array_filter(['pais' => $base['pais'] ?? null, 'fecha' => $fecha, 'campania' => $this->campania($pregunta)])];
         }
         // Lo que una campaña DEBE gastar hoy (plan del Daily) y lo que lleva.
         $campania = $this->campania($pregunta);
@@ -314,6 +328,75 @@ class ClienteChatSinIa implements ClienteChat
         }
 
         return null;
+    }
+
+    /**
+     * Un día concreto en la pregunta: "6 de dic", "6 de diciembre de 2026",
+     * "06/12", "2026-12-06" o "el día 6" (del mes en curso). Sin año, el más
+     * reciente que no sea futuro.
+     */
+    /**
+     * Varios días: "4, 5 y 6 de dic", "del 4 al 6 de diciembre" o uno solo
+     * (ver fecha()). Hasta 31.
+     *
+     * @return list<string>
+     */
+    private function fechas(string $t): array
+    {
+        $palabras = implode('|', array_keys(self::MESES));
+        $numeros = null;
+        if (preg_match('/\b(\d{1,2}) (?:al|a) (?:el )?(\d{1,2}) de ('.$palabras.')\b/', $t, $m) && (int) $m[1] < (int) $m[2]) {
+            $numeros = range((int) $m[1], min((int) $m[2], (int) $m[1] + 30));
+            $mesPalabra = $m[3];
+        } elseif (preg_match('/\b(\d{1,2}(?:\s*(?:,|y)\s*\d{1,2})+) de ('.$palabras.')\b/', $t, $m)) {
+            preg_match_all('/\d{1,2}/', $m[1], $n);
+            $numeros = array_map('intval', $n[0]);
+            $mesPalabra = $m[2];
+        }
+        if ($numeros === null) {
+            $una = $this->fecha($t);
+
+            return $una ? [$una] : [];
+        }
+        $resultado = [];
+        foreach (array_unique($numeros) as $dia) {
+            $f = $this->fecha(" {$dia} de {$mesPalabra}".(preg_match('/\b(20\d{2})\b/', $t, $a) ? " de {$a[1]}" : '').' ');
+            if ($f) {
+                $resultado[] = $f;
+            }
+        }
+        sort($resultado);
+
+        return array_slice($resultado, 0, 31);
+    }
+
+    private function fecha(string $t): ?string
+    {
+        $hoy = CarbonImmutable::now('America/Mexico_City')->startOfDay();
+        $palabras = implode('|', array_keys(self::MESES));
+        [$dia, $mes, $anio] = [null, null, null];
+        if (preg_match('/\b(20\d{2})-(\d{2})-(\d{2})\b/', $t, $m)) {
+            [$anio, $mes, $dia] = [(int) $m[1], (int) $m[2], (int) $m[3]];
+        } elseif (preg_match('/\b(\d{1,2}) de ('.$palabras.')\b(?: (?:de |del )?(20\d{2}))?/', $t, $m)) {
+            [$dia, $mes, $anio] = [(int) $m[1], self::MESES[$m[2]], isset($m[3]) ? (int) $m[3] : null];
+        } elseif (preg_match('/\b(\d{1,2})\/(\d{1,2})(?:\/(20\d{2}))?\b/', $t, $m)) {
+            [$dia, $mes, $anio] = [(int) $m[1], (int) $m[2], isset($m[3]) ? (int) $m[3] : null];
+        } elseif (preg_match('/\b(?:el )?dia (\d{1,2})\b/', $t, $m)) {
+            [$dia, $mes, $anio] = [(int) $m[1], $hoy->month, $hoy->year];
+        }
+        if ($dia === null || $mes < 1 || $mes > 12 || $dia < 1 || $dia > 31) {
+            return null;
+        }
+        $anio ??= $hoy->year;
+        if (! checkdate($mes, $dia, $anio)) {
+            return null;
+        }
+        $f = CarbonImmutable::create($anio, $mes, $dia, 0, 0, 0, 'America/Mexico_City');
+        if ($f->greaterThan($hoy) && ! preg_match('/\b20\d{2}\b/', $t)) {
+            $f = $f->subYear();
+        }
+
+        return $f->toDateString();
     }
 
     private function mes(string $t): ?string
@@ -476,6 +559,8 @@ class ClienteChatSinIa implements ClienteChat
                 default => $this->fControl($d),
             },
             'gasto_hoy' => $this->fGastoHoy($d),
+            'gasto_dia' => $this->fGastoDia($d),
+            'comparar_dias' => $this->fCompararDias($d),
             'historial_cambios' => $this->fHistorial($d, $input),
             default => 'Listo.',
         };
@@ -839,6 +924,86 @@ class ClienteChatSinIa implements ClienteChat
             if ($filas) {
                 $texto .= "\n\n**Campañas con más gasto {$cuando}**\n\n".$this->tabla(['Campaña', 'Plataforma', 'Gasto', 'CTR'], $filas);
             }
+        }
+
+        return $texto;
+    }
+
+    private function fCompararDias(array $d): string
+    {
+        $dias = $d['dias'];
+        $legible = fn (string $f) => $this->fechaLegible($f);
+        $sinGasto = array_filter($dias, fn ($x) => $x['gasto'] == 0);
+        $sinAf = array_filter($dias, fn ($x) => ! $x['con_appsflyer']);
+        if (count($sinGasto) === count($dias) && count($sinAf) === count($dias)) {
+            return 'No hay gasto ni datos de AppsFlyer para '.implode(', ', array_map($legible, array_column($dias, 'fecha')))." en **{$d['pais']}**."
+                .($d['ultimo_dia_appsflyer'] ? " AppsFlyer llega hasta el {$legible($d['ultimo_dia_appsflyer'])}." : '');
+        }
+
+        $partes = [];
+        if (count($dias) === 1) {
+            $x = $dias[0];
+            $partes[] = "Así nos fue el **{$legible($x['fecha'])}** en **{$d['pais']}**: gasto **{$this->valor('gasto', $x['gasto'])}**"
+                .($x['gasto_performance'] != $x['gasto'] ? " ({$this->valor('gasto', $x['gasto_performance'])} de performance, sin BRD)" : '')
+                .($x['con_appsflyer'] ? ", **{$x['nc']} NC**, {$x['ordenes']} órdenes y {$x['installs']} installs Paid; CAC {$this->valor('cac', $x['cac'])}, CPO {$this->valor('cpo', $x['cpo'])}." : '. Ese día todavía no tiene datos de AppsFlyer.');
+        } else {
+            $filas = array_map(fn ($x) => [
+                $legible($x['fecha']), $this->valor('gasto', $x['gasto']), $this->valor('gasto', $x['gasto_performance']),
+                $x['con_appsflyer'] ? $this->valor('nc', $x['nc']) : '—', $x['con_appsflyer'] ? $this->valor('ordenes', $x['ordenes']) : '—',
+                $this->valor('cac', $x['cac']), $this->valor('cpo', $x['cpo']),
+            ], $dias);
+            if ($d['mejor_por_cac']) {
+                $m = collect($dias)->firstWhere('fecha', $d['mejor_por_cac']);
+                $frase = "El mejor día fue el **{$legible($m['fecha'])}**: el CAC más bajo ({$this->valor('cac', $m['cac'])}) con {$m['nc']} NC.";
+                if ($d['mas_nc'] && $d['mas_nc'] !== $d['mejor_por_cac']) {
+                    $v = collect($dias)->firstWhere('fecha', $d['mas_nc']);
+                    $frase .= " El que trajo más NC fue el {$legible($v['fecha'])} ({$v['nc']}), pero más caro (CAC {$this->valor('cac', $v['cac'])}).";
+                }
+                $partes[] = $frase;
+            } else {
+                $partes[] = 'Todavía no puedo decir cuál fue el mejor: ninguno de esos días tiene NC de AppsFlyer.';
+            }
+            $partes[] = "Comparación por día en **{$d['pais']}**:\n\n".$this->tabla(['Día', 'Gasto', 'Performance', 'NC', 'Órdenes', 'CAC', 'CPO'], $filas);
+        }
+
+        if ($sinAf && count($dias) > 1) {
+            $partes[] = 'Sin datos de AppsFlyer todavía: '.implode(', ', array_map($legible, array_column($sinAf, 'fecha'))).'.'
+                .($d['ultimo_dia_appsflyer'] ? " AppsFlyer llega hasta el {$legible($d['ultimo_dia_appsflyer'])}." : '');
+        }
+        $fuentes = array_values(array_unique(array_merge(...array_column($dias, 'fuentes'))));
+        $partes[] = '_NC, órdenes e installs son Paid de AppsFlyer; el CAC y el CPO usan el gasto de performance (sin BRD).'
+            .($fuentes ? ' Gasto de: '.implode(', ', $fuentes).'.' : '').'_';
+
+        return implode("\n\n", $partes);
+    }
+
+    private function fGastoDia(array $d): string
+    {
+        $fecha = $this->fechaLegible($d['fecha']);
+        $t = $d['total'];
+        if ($t['gasto'] == 0) {
+            $sujeto = $d['campania_buscada'] ? "para una campaña con \"{$d['campania_buscada']}\"" : '';
+
+            return "No hay gasto registrado el **{$fecha}** en **{$d['pais']}** {$sujeto}."
+                .($d['ultimo_dia_con_gasto'] ? " El último día con gasto es el {$this->fechaLegible($d['ultimo_dia_con_gasto'])}." : '')
+                ."\n\n_Si acabas de subir el CSV de data.medios, la importación puede tardar unos minutos en terminar._";
+        }
+
+        $sujeto = $d['campania_buscada'] ? "las campañas con \"{$d['campania_buscada']}\"" : "**{$d['pais']}**";
+        $texto = "Gasto total del **{$fecha}** en {$sujeto}: **{$this->valor('gasto', $t['gasto'])}** USD. "
+            .number_format($t['impresiones']).' impresiones y '.number_format($t['clicks']).' clicks.';
+        if (count($d['por_medio']) > 1) {
+            $texto .= "\n\n".implode(' · ', array_map(fn ($m, $g) => "{$m} {$this->valor('gasto', $g)}", array_keys($d['por_medio']), $d['por_medio']));
+        }
+        if ($d['de_eso_brd'] > 0) {
+            $texto .= "\n\nDe eso, {$this->valor('gasto', $d['de_eso_brd'])} son campañas BRD.";
+        }
+        if ($d['fuente_por_medio']) {
+            $texto .= "\n\n_Fuente por medio: ".implode(' · ', array_map(fn ($m, $f) => "{$m}: {$f}", array_keys($d['fuente_por_medio']), $d['fuente_por_medio'])).'._';
+        }
+        $filas = array_map(fn ($c) => [$c['campania'], (string) $c['medio'], $this->valor('gasto', $c['gasto'])], array_slice($d['campanias'], 0, 8));
+        if ($filas && ! ($d['campania_buscada'] && count($d['campanias']) === 1)) {
+            $texto .= "\n\n**Campañas con más gasto ese día**\n\n".$this->tabla(['Campaña', 'Medio', 'Gasto'], $filas);
         }
 
         return $texto;

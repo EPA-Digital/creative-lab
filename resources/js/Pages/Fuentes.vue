@@ -21,6 +21,9 @@ const props = defineProps({
     meses: { type: Array, default: () => [] },
     semanas: { type: Array, default: () => [] },
     ultimoDia: { type: String, default: null },
+    ultimoAf: { type: String, default: null },
+    corte: { type: String, default: null },
+    corteAuto: { type: Boolean, default: true },
 });
 
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -370,6 +373,20 @@ function seleccionar(i) {
 function mover(paso) {
     idx.value = Math.min(periodos.value.length - 1, Math.max(0, iActual.value + paso));
 }
+
+// --- Fecha de corte -------------------------------------------------------------------
+// El gasto por fecha se actualiza solo durante el día; todo se cuenta hasta
+// el corte. Sin elegir uno, el corte es el último día con AppsFlyer.
+const hoyLocal = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const fechaLarga = (f) => `${dia(f)} ${MES[mesIdx(f)]} ${f.slice(0, 4)}`;
+function cambiarCorte(valor) {
+    if (!valor || valor === props.corte) return;
+    const params = valor === props.ultimoAf ? {} : { corte: valor };
+    router.get(location.pathname, params, { preserveState: true, preserveScroll: true, replace: true });
+}
 </script>
 
 <template>
@@ -383,6 +400,14 @@ function mover(paso) {
                         <p class="eyebrow mono">{{ nombrePais(pais) }}</p>
                         <h1 class="title">Fuentes <BotonAyuda /></h1>
                         <p class="subtitle">Venta real por canal: el total del negocio se reparte con el mix de AppsFlyer, y de ahí a los anuncios.</p>
+                    </div>
+                    <div v-if="ultimoAf" class="corte-control">
+                        <label class="corte-label mono" for="fuentes-corte">Fecha de corte</label>
+                        <input id="fuentes-corte" type="date" :value="props.corte" :max="hoyLocal()" @change="cambiarCorte($event.target.value)" />
+                        <p class="corte-hint">
+                            <template v-if="corteAuto">Último día con AppsFlyer ({{ fechaLarga(ultimoAf) }}).</template>
+                            <template v-else>Elegida a mano. <button type="button" class="link-btn" @click="cambiarCorte(ultimoAf)">Usar el último día con AppsFlyer</button></template>
+                        </p>
                     </div>
                     <div v-if="periodos.length" class="periodo-controles" data-tour="fuentes-periodo">
                         <div class="segmentado" role="group" aria-label="Vista">
@@ -400,6 +425,7 @@ function mover(paso) {
                 </header>
 
                 <p v-if="!tieneReglas" class="empty-note">Este país todavía no tiene reglas para AppsFlyer.</p>
+                <p v-else-if="!periodos.length && ultimoAf" class="empty-note">No hay datos de AppsFlyer hasta el {{ fechaLarga(props.corte) }}. Elige una fecha de corte posterior.</p>
                 <p v-else-if="!periodos.length" class="empty-note">Todavía no hay datos. Sube el CSV de AppsFlyer en <strong>AF data</strong> para empezar.</p>
 
                 <template v-else>
@@ -853,6 +879,48 @@ function mover(paso) {
 .flecha-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+}
+
+/* Fecha de corte */
+.corte-control {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-left: auto;
+}
+.corte-label {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-faint);
+}
+.corte-control input {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 0.82rem;
+}
+.corte-control input:focus-visible,
+.link-btn:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+}
+.corte-hint {
+    margin: 0;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    max-width: 260px;
+}
+.link-btn {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--amber);
+    font-size: inherit;
+    cursor: pointer;
+    text-decoration: underline;
 }
 
 /* Corte y origen */

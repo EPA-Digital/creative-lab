@@ -22,6 +22,12 @@ use Illuminate\Support\Facades\DB;
  *   (medios_diario), la inversión sale de ahí -- todos los medios, por
  *   fecha exacta, sin las campañas _BRD_. Los meses sin data.medios siguen
  *   con la API + la captura manual.
+ * - Fecha de corte (2026-12-05, pedido explícito): el gasto por fecha se
+ *   actualiza solo cada hora, así que todo (AppsFlyer, data.medios y la
+ *   captura manual) se cuenta hasta el corte. Sin corte elegido, el corte
+ *   es el último día con AppsFlyer: el gasto cubre los mismos días que las
+ *   órdenes. El gasto mensual de la API (resultados) no tiene fecha y no
+ *   se corta.
  */
 class PanelFuentes
 {
@@ -38,20 +44,32 @@ class PanelFuentes
     /**
      * @param  list<string>  $medios  orden de los medios paid (config canales_paid)
      * @param  array<string, string>  $mediosManuales  medio sin API → etapa del funnel
+     * @param  string|null  $corte  Y-m-d; null = último día con AppsFlyer
      * @return array{meses: list<array<string, mixed>>, semanas: list<array<string, mixed>>}
      */
-    public function armar(int $paisId, array $medios = [], array $mediosManuales = []): array
+    public function armar(int $paisId, array $medios = [], array $mediosManuales = [], ?string $corte = null): array
     {
         $cuentaId = CuentaActual::id();
 
+        $ultimoAf = DB::table('fuentes_appsflyer')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->max('fecha');
+        if ($ultimoAf === null) {
+            return ['meses' => [], 'semanas' => []];
+        }
+        $ultimoAf = substr((string) $ultimoAf, 0, 10);
+        $corteAuto = $corte === null;
+        $corte ??= $ultimoAf;
+        // "< día siguiente" y no "<= corte": en SQLite la fecha puede venir con hora.
+        $antesDe = CarbonImmutable::parse($corte)->addDay()->toDateString();
+
         $diario = DB::table('fuentes_appsflyer')
             ->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)
+            ->where('fecha', '<', $antesDe)
             ->groupBy('fecha', 'canal')
             ->selectRaw('fecha, canal, SUM(installs) as installs, SUM(nc) as nc, SUM(ordenes) as ordenes')
             ->orderBy('fecha')
             ->get();
         if ($diario->isEmpty()) {
-            return ['meses' => [], 'semanas' => []];
+            return ['meses' => [], 'semanas' => [], 'ultimoAf' => $ultimoAf, 'corte' => $corte, 'corteAuto' => $corteAuto];
         }
 
         $ventaReal = DB::table('fuentes_venta_real')
@@ -71,6 +89,7 @@ class PanelFuentes
         $gastoManual = DB::table('medios_gasto_manual')
             ->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)
             ->whereIn('medio', array_keys($mediosManuales))
+            ->where('fecha', '<', $antesDe)
             ->groupBy('medio', 'fecha')
             ->selectRaw('medio, fecha, SUM(gasto) as gasto')
             ->get()
@@ -86,6 +105,7 @@ class PanelFuentes
         $dataMedios = DB::table('medios_diario')
             ->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)
             ->whereRaw("UPPER(campania) NOT LIKE ? ESCAPE '!'", ['%!_BRD!_%'])
+            ->where('fecha', '<', $antesDe)
             ->groupBy('fecha', 'medio', 'campania')
             ->selectRaw('fecha, medio, campania, SUM(costo) as costo')
             ->get()
@@ -193,7 +213,7 @@ class PanelFuentes
             return $m;
         }, $salidaMeses);
 
-        return ['meses' => $salidaMeses, 'semanas' => $salidaSemanas, 'ultimoDia' => $ultimoDia->toDateString()];
+        return ['meses' => $salidaMeses, 'semanas' => $salidaSemanas, 'ultimoDia' => $ultimoDia->toDateString(), 'ultimoAf' => $ultimoAf, 'corte' => $corte, 'corteAuto' => $corteAuto];
     }
 
     /** @param array<string, array{installs: int, nc: int, ordenes: int}> $af */
