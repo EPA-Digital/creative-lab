@@ -21,17 +21,20 @@ use Inertia\Response;
  */
 class FuentesController extends Controller
 {
-    public function index(string $pais, PanelFuentes $panel): Response
+    public function index(Request $request, string $pais, PanelFuentes $panel): Response
     {
         $paisModelo = $this->paisDesdeSlug($pais);
         $limpiador = LimpiadorFuentes::paraPais($pais);
+        // Fecha de corte elegida (?corte=Y-m-d); sin ella, el último día con AppsFlyer.
+        $corte = $request->query('corte');
+        $corte = is_string($corte) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $corte) && strtotime($corte) ? $corte : null;
 
         return Inertia::render('Fuentes', [
             'pais' => $pais,
             'tieneReglas' => $limpiador !== null,
             'canalesPaid' => $limpiador?->canalesPaid() ?? [],
             'mediosManuales' => array_keys(config("fuentes.{$pais}.medios_manuales", [])),
-            ...$panel->armar($paisModelo->id, $limpiador?->canalesPaid() ?? [], config("fuentes.{$pais}.medios_manuales", [])),
+            ...$panel->armar($paisModelo->id, $limpiador?->canalesPaid() ?? [], config("fuentes.{$pais}.medios_manuales", []), $corte),
         ]);
     }
 

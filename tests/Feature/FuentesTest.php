@@ -84,12 +84,45 @@ class FuentesTest extends TestCase
             DB::table('medios_diario')->insert(['cuenta_id' => CuentaActual::id(), 'pais_id' => $this->ec->id, 'fecha' => $fecha, 'medio' => $medio, 'medio_original' => $medio, 'campania' => $campania, 'costo' => $costo]);
         }
 
-        $oct = app(PanelFuentes::class)->armar($this->ec->id, ['Facebook Ads', 'TikTok', 'Apple Search Ads', 'Google Ads'])['meses'][0];
+        $oct = app(PanelFuentes::class)->armar($this->ec->id, ['Facebook Ads', 'TikTok', 'Apple Search Ads', 'Google Ads'], corte: '2026-10-02')['meses'][0];
 
         $this->assertSame('data.medios', $oct['inversionDe']);
         $this->assertEquals(['Facebook Ads' => 120.5, 'TikTok' => 0, 'Apple Search Ads' => 40, 'Google Ads' => 10], $oct['inversion']['medio']);
         $this->assertEquals(['AWA' => 0, 'CONS' => 40, 'CNV' => 120.5, 'LOY' => 0, 'SIN' => 10], $oct['inversion']['funnel']);
         $this->assertEquals(170.5, $oct['inversion']['total']);
+    }
+
+    public function test_la_fecha_de_corte_deja_fuera_el_gasto_posterior(): void
+    {
+        $this->af('2026-10-01', 'Facebook Ads', 10, 2, 20);
+        $this->af('2026-10-02', 'Facebook Ads', 10, 2, 20);
+        $this->af('2026-10-03', 'Facebook Ads', 10, 2, 20);
+        foreach (['2026-10-01' => 100, '2026-10-02' => 50, '2026-10-03' => 25, '2026-10-04' => 7] as $fecha => $costo) {
+            DB::table('medios_diario')->insert(['cuenta_id' => CuentaActual::id(), 'pais_id' => $this->ec->id, 'fecha' => $fecha, 'medio' => 'meta', 'medio_original' => 'meta', 'campania' => 'ECU_DTC_TAD_AON_AON_TAD_CNV_EPA_FB-X', 'costo' => $costo]);
+        }
+        $panel = app(PanelFuentes::class);
+
+        // Sin corte: el último día con AppsFlyer (el 4 solo tiene gasto, se queda fuera).
+        $r = $panel->armar($this->ec->id);
+        $this->assertSame(['2026-10-03', true], [$r['corte'], $r['corteAuto']]);
+        $this->assertEquals(175, $r['meses'][0]['inversion']['total']);
+
+        // Corte elegido: AppsFlyer y gasto hasta ese día.
+        $r = $panel->armar($this->ec->id, corte: '2026-10-02');
+        $this->assertFalse($r['corteAuto']);
+        $this->assertSame('2026-10-02', $r['meses'][0]['hasta']);
+        $this->assertSame(40, $r['meses'][0]['af']['Facebook Ads']['ordenes']);
+        $this->assertEquals(150, $r['meses'][0]['inversion']['total']);
+        $this->assertEquals(150, $r['semanas'][0]['inversion']['total']);
+
+        // Corte posterior a AppsFlyer: el gasto llega hasta el corte.
+        $this->assertEquals(182, $panel->armar($this->ec->id, corte: '2026-10-04')['meses'][0]['inversion']['total']);
+
+        // Por la página: ?corte= llega al panel; uno inválido se ignora.
+        $user = User::factory()->create(['rol' => 'junior']);
+        $user->paises()->attach($this->ec->id);
+        $this->actingAs($user)->get('/tada/pais/ecuador/fuentes?corte=2026-10-02')->assertInertia(fn ($p) => $p->where('corte', '2026-10-02')->where('corteAuto', false));
+        $this->actingAs($user)->get('/tada/pais/ecuador/fuentes?corte=ayer')->assertInertia(fn ($p) => $p->where('corte', '2026-10-03')->where('corteAuto', true));
     }
 
     public function test_guarda_la_venta_real_del_mes(): void

@@ -19,6 +19,7 @@ use App\Services\Reportes\BenchmarkMes;
 use App\Services\Reportes\ReporteCreativosService;
 use App\Support\ErrorImportacion;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -39,7 +40,7 @@ use Illuminate\Support\Str;
  */
 final class HerramientasAsistente
 {
-    private const SOLO_EPA = ['estado_cargas', 'venta_real', 'control_gasto', 'gasto_hoy', 'optimizaciones', 'weekly', 'fuentes', 'historial_cambios'];
+    private const SOLO_EPA = ['estado_cargas', 'venta_real', 'control_gasto', 'gasto_hoy', 'gasto_dia', 'comparar_dias', 'optimizaciones', 'weekly', 'fuentes', 'historial_cambios'];
 
     private const FUNNEL = ['AWA' => 'Awareness', 'CON' => 'Consideration', 'CONS' => 'Consideration', 'CNV' => 'Conversion', 'LOY' => 'Loyalty'];
 
@@ -188,6 +189,33 @@ final class HerramientasAsistente
                 ],
             ],
             [
+                'name' => 'gasto_dia',
+                'description' => 'Gasto total de un día concreto (ej. "el 6 de diciembre") por medio y campaña, en USD. Por medio usa la primera fuente con datos ese día: Medios data (CSV o captura a mano), luego En vivo (plataformas cada hora), luego Diario. Dice qué fuente usó cada medio. Para hoy usa gasto_hoy.',
+                'input_schema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'pais' => $pais,
+                        'fecha' => ['type' => 'string', 'description' => 'Día en formato YYYY-MM-DD.'],
+                        'campania' => ['type' => 'string', 'description' => 'Opcional: parte del nombre de la campaña para filtrar.'],
+                    ],
+                    'required' => ['fecha'],
+                    'additionalProperties' => false,
+                ],
+            ],
+            [
+                'name' => 'comparar_dias',
+                'description' => 'Resumen y comparación de uno o varios días concretos (ej. "cómo nos fue el 4, 5 y 6 de diciembre, cuál fue el mejor"): por día, gasto total y de performance (sin BRD), y NC, órdenes e installs Paid de AppsFlyer, con CAC, CPO y CPI; dice cuál fue el mejor día por CAC y cuál trajo más NC. El gasto usa la misma regla que gasto_dia.',
+                'input_schema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'pais' => $pais,
+                        'fechas' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Días en formato YYYY-MM-DD (hasta 31).'],
+                    ],
+                    'required' => ['fechas'],
+                    'additionalProperties' => false,
+                ],
+            ],
+            [
                 'name' => 'creativos_vs_media',
                 'description' => 'Qué creativos están sobre, en o bajo la media de su grupo (misma plataforma, tipo de cuenta y etapa, mes completo), con la explicación de por qué (sus KPIs contra la media). Igual que las tarjetas de Creativos. Sirve para "¿qué creativos están bajo la media?", "¿qué debería apagar o renovar?" o "¿por qué X sale bajo la media?".',
                 'input_schema' => [
@@ -263,6 +291,8 @@ final class HerramientasAsistente
             'venta_real' => $this->ventaReal($input),
             'control_gasto' => $this->controlGasto($input),
             'gasto_hoy' => $this->gastoHoy($input),
+            'gasto_dia' => $this->gastoDia($input),
+            'comparar_dias' => $this->compararDias($input),
             'optimizaciones' => $this->optimizacionesMes($input),
             'creativos_vs_media' => $this->creativosVsMedia($input),
             'weekly' => $this->weekly($input),
@@ -791,6 +821,172 @@ final class HerramientasAsistente
             // Si la búsqueda no encontró nada: las de más gasto, para sugerir.
             'sugerencias' => $texto !== '' && $elegidas->isEmpty() ? $filas->take(5)->pluck('campania')->all() : [],
         ];
+    }
+
+    /** Medio → clave común entre fuentes (data.medios, captura, En vivo). */
+    private const MEDIO_CLAVE = [
+        'meta' => 'meta', 'facebook' => 'meta', 'facebook ads' => 'meta',
+        'tiktok' => 'tiktok', 'tiktok ads' => 'tiktok',
+        'google' => 'google', 'google-ads' => 'google', 'google ads' => 'google',
+        'asa' => 'asa', 'apple search ads' => 'asa',
+        'rtb' => 'rtb', 'rtb house' => 'rtb',
+    ];
+
+    private const MEDIO_NOMBRE = ['meta' => 'Meta', 'tiktok' => 'TikTok', 'google' => 'Google Ads', 'asa' => 'Apple Search Ads', 'rtb' => 'RTB House'];
+
+    /**
+     * Gasto de un día concreto (2026-12-07, pedido explícito: "¿cuál fue el
+     * costo total del 6 de dic?" respondía que no había datos porque caía en
+     * el resumen mensual de Creativos). Por medio, la primera fuente que
+     * tenga gasto ese día, para que una incompleta no deje el día vacío:
+     *
+     * 1. Medios data: el CSV de data.medios y, si no, la captura a mano.
+     * 2. En vivo: lo que traen las plataformas cada hora, por anuncio.
+     * 3. Diario medio / campaña: medios_diario completo (CSV + plataformas).
+     */
+    private function gastoDia(array $input): array
+    {
+        $pais = $this->contexto->pais($input['pais'] ?? null);
+        $fecha = $this->fechaValida($input['fecha'] ?? null);
+        $texto = trim((string) ($input['campania'] ?? ''));
+        [$elegidas, $fuenteDe] = $this->gastoPorFuente($pais, $fecha, $texto);
+
+        $nombreMedio = fn (string $m) => self::MEDIO_NOMBRE[$m] ?? $m;
+        $porMedio = $elegidas->groupBy('medio')->mapWithKeys(fn ($g, $m) => [$nombreMedio($m) => round($g->sum('gasto'), 2)])->sortDesc()->all();
+        $ultimoDia = DB::table('medios_diario')->where('cuenta_id', $this->contexto->cuenta->id)->where('pais_id', $pais['id'])->where('costo', '>', 0)->max('fecha');
+
+        return [
+            'pais' => $pais['nombre'],
+            'moneda' => 'USD',
+            'fecha' => $fecha,
+            'campania_buscada' => $texto ?: null,
+            'total' => [
+                'gasto' => round($elegidas->sum('gasto'), 2),
+                'impresiones' => (int) $elegidas->sum('impresiones'),
+                'clicks' => (int) $elegidas->sum('clicks'),
+            ],
+            'por_medio' => $porMedio,
+            'fuente_por_medio' => collect($fuenteDe)->mapWithKeys(fn ($f, $m) => [$nombreMedio($m) => $f])->all(),
+            'de_eso_brd' => round($elegidas->filter(fn ($c) => self::esBrd($c['campania']))->sum('gasto'), 2),
+            'campanias' => $elegidas->where('gasto', '>', 0)->sortByDesc('gasto')->take(15)
+                ->map(fn ($c) => [...$c, 'medio' => $nombreMedio($c['medio'])])->values()->all(),
+            'ultimo_dia_con_gasto' => $ultimoDia ? substr((string) $ultimoDia, 0, 10) : null,
+        ];
+    }
+
+    /**
+     * Varios días lado a lado (2026-12-07, pedido explícito: "cómo nos fue
+     * el 4, 5 y 6, compara cada día y dime cuál fue el mejor"). Gasto con la
+     * regla de gastoDia; resultados Paid de AppsFlyer (la fuente Paid del
+     * país, como Weekly). El CAC usa el gasto de performance (sin BRD).
+     */
+    private function compararDias(array $input): array
+    {
+        $pais = $this->contexto->pais($input['pais'] ?? null);
+        $fechas = collect((array) ($input['fechas'] ?? []))->map(fn ($f) => $this->fechaValida($f))->unique()->sort()->values();
+        if ($fechas->isEmpty() || $fechas->count() > 31) {
+            throw new ConsultaNoPermitida('Dime entre 1 y 31 días para comparar.');
+        }
+        $cuenta = $this->contexto->cuenta->id;
+        $fuentePaid = config("fuentes.{$pais['slug']}.fuente_paid", 'TADA PERFORMANCE');
+        $af = DB::table('fuentes_appsflyer')->where('cuenta_id', $cuenta)->where('pais_id', $pais['id'])
+            ->whereIn('fecha', $fechas->all())->where('fuente_final', $fuentePaid)
+            ->groupBy('fecha')->selectRaw('fecha, SUM(nc) nc, SUM(ordenes) ordenes, SUM(installs) installs')->get()
+            ->keyBy(fn ($f) => substr((string) $f->fecha, 0, 10));
+        $div = fn ($a, $b) => $b > 0 ? round($a / $b, 2) : null;
+
+        $dias = $fechas->map(function (string $fecha) use ($pais, $af, $div) {
+            [$elegidas, $fuenteDe] = $this->gastoPorFuente($pais, $fecha, '');
+            $gasto = round($elegidas->sum('gasto'), 2);
+            $perf = round($elegidas->reject(fn ($c) => self::esBrd($c['campania']))->sum('gasto'), 2);
+            $r = $af->get($fecha);
+            $nc = (int) ($r->nc ?? 0);
+            $ordenes = (int) ($r->ordenes ?? 0);
+            $installs = (int) ($r->installs ?? 0);
+
+            return [
+                'fecha' => $fecha,
+                'gasto' => $gasto,
+                'gasto_performance' => $perf,
+                'nc' => $nc, 'ordenes' => $ordenes, 'installs' => $installs,
+                'cac' => $div($perf, $nc), 'cpo' => $div($perf, $ordenes), 'cpi' => $div($perf, $installs),
+                'con_appsflyer' => $r !== null,
+                'fuentes' => array_values(array_unique($fuenteDe)),
+            ];
+        })->values();
+
+        $conCac = $dias->filter(fn ($d) => $d['cac'] !== null);
+        $ultimoAf = DB::table('fuentes_appsflyer')->where('cuenta_id', $cuenta)->where('pais_id', $pais['id'])->max('fecha');
+
+        return [
+            'pais' => $pais['nombre'],
+            'moneda' => 'USD',
+            'dias' => $dias->all(),
+            'mejor_por_cac' => $conCac->sortBy('cac')->first()['fecha'] ?? null,
+            'mas_nc' => $dias->where('nc', '>', 0)->sortByDesc('nc')->first()['fecha'] ?? null,
+            'ultimo_dia_appsflyer' => $ultimoAf ? substr((string) $ultimoAf, 0, 10) : null,
+        ];
+    }
+
+    private function fechaValida(mixed $fecha): string
+    {
+        $fecha = (string) $fecha;
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha) || ! strtotime($fecha)) {
+            throw new ConsultaNoPermitida('Necesito el día en formato AAAA-MM-DD.');
+        }
+
+        return $fecha;
+    }
+
+    private static function esBrd(?string $campania): bool
+    {
+        return str_contains(strtoupper((string) $campania), '_BRD_');
+    }
+
+    /**
+     * Gasto de un día por medio, de la primera fuente con datos.
+     *
+     * @param  array<string, mixed>  $pais
+     * @return array{0: Collection<int, array<string, mixed>>, 1: array<string, string>}
+     */
+    private function gastoPorFuente(array $pais, string $fecha, string $texto): array
+    {
+        $cuenta = $this->contexto->cuenta->id;
+        $clave = fn (string $m) => self::MEDIO_CLAVE[mb_strtolower(trim($m))] ?? mb_strtolower(trim($m));
+        $deTabla = fn (string $tabla) => DB::table($tabla)->where('cuenta_id', $cuenta)->where('pais_id', $pais['id'])->where('fecha', $fecha);
+        $filtro = fn ($q, string $col = 'campania') => $q->when($texto !== '', fn ($q) => $q->where($col, 'like', '%'.$texto.'%'));
+        $aFilas = fn ($filas) => $filas->map(fn ($f) => [
+            'medio' => $clave((string) $f->medio), 'campania' => $f->campania, 'gasto' => round((float) $f->costo, 2),
+            'impresiones' => (int) $f->impresiones, 'clicks' => (int) $f->clicks,
+        ]);
+
+        $fuentes = [
+            'Medios data (CSV)' => $aFilas($filtro($deTabla('medios_diario')->where('origen', 'csv'))
+                ->groupBy('medio', 'campania')->selectRaw('medio, campania, SUM(costo) costo, SUM(impresiones) impresiones, SUM(clicks) clicks')->get()),
+            // La captura no tiene campaña: no aplica si se busca una.
+            'Medios data (captura)' => $texto !== '' ? collect() : $deTabla('medios_gasto_manual')->groupBy('medio')
+                ->selectRaw('medio, SUM(gasto) costo')->get()
+                ->map(fn ($f) => ['medio' => $clave((string) $f->medio), 'campania' => 'Captura manual', 'gasto' => round((float) $f->costo, 2), 'impresiones' => 0, 'clicks' => 0]),
+            'En vivo' => $aFilas($filtro($deTabla('plataforma_anuncios_diario'))
+                ->groupBy('plataforma', 'campania_id')->selectRaw('plataforma medio, MAX(campania) campania, SUM(costo) costo, SUM(impresiones) impresiones, SUM(clicks) clicks')->get()),
+            'Diario' => $aFilas($filtro($deTabla('medios_diario'))
+                ->groupBy('medio', 'campania')->selectRaw('medio, campania, SUM(costo) costo, SUM(impresiones) impresiones, SUM(clicks) clicks')->get()),
+        ];
+
+        // Por medio, la primera fuente con gasto.
+        $elegidas = collect();
+        $fuenteDe = [];
+        foreach ($fuentes as $nombre => $filas) {
+            foreach ($filas->groupBy('medio') as $medio => $g) {
+                if (isset($fuenteDe[$medio]) || $g->sum('gasto') <= 0) {
+                    continue;
+                }
+                $fuenteDe[$medio] = $nombre;
+                $elegidas = $elegidas->concat($g);
+            }
+        }
+
+        return [$elegidas, $fuenteDe];
     }
 
     private function creativosVsMedia(array $input): array
