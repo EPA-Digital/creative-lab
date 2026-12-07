@@ -39,17 +39,19 @@ const puedeVerUsuarios = computed(() => usuario.value && ['gerente', 'director',
 
 // Ruta de cada vista dentro de /{cuenta}/pais/{pais}; cambiar de país
 // conserva la vista en la que está.
-const RUTA_VISTA = { resumen: '/analisis', creativos: '/analisis', inteligencia: '/inteligencia', fuentes: '/fuentes', funnel: '/funnel', channel: '/channel', so: '/so', weekly: '/weekly', daily: '/daily', 'control-gasto': '/control-gasto', 'en-vivo': '/en-vivo', historial: '/historial', optimizaciones: '/optimizaciones', 'diario-medio': '/diario-medio', 'diario-campania': '/diario-campania', 'af-data': '/af-data', 'medios-data': '/medios-data', importar: '/importar', ajustes: '/ajustes', asistente: '/asistente' };
+const RUTA_VISTA = { resumen: '/analisis', creativos: '/analisis', inteligencia: '/inteligencia', fuentes: '/fuentes', funnel: '/funnel', channel: '/channel', so: '/so', weekly: '/weekly', daily: '/daily', 'control-gasto': '/control-gasto', 'en-vivo': '/en-vivo', historial: '/historial', timeline: '/timeline', optimizaciones: '/optimizaciones', 'diario-medio': '/diario-medio', 'diario-campania': '/diario-campania', 'af-data': '/af-data', 'medios-data': '/medios-data', importar: '/importar', ajustes: '/ajustes', asistente: '/asistente' };
 
 // Menú en árbol plegable (2026-11-17, pedido explícito): Resumen, Análisis,
 // Datos y Fuentes como ramas; cada vista es una hoja. Un 'cliente' solo ve
 // Creativos.
 const ARBOL = computed(() => {
     if (!esEpa.value) {
-        return [{ id: 'analisis', label: 'Análisis', icono: 'grafica', hijos: [{ vista: 'creativos', label: 'Creativos' }, { vista: 'asistente', label: 'Asistente' }] }];
+        // Timeline (2026-12-07): el cliente solo lo ve si el equipo lo habilita (config/timeline.php).
+        const timeline = usePage().props.timelineCliente ? [{ vista: 'timeline', label: 'Timeline' }] : [];
+        return [{ id: 'analisis', label: 'Análisis', icono: 'grafica', hijos: [{ vista: 'creativos', label: 'Creativos' }, ...timeline, { vista: 'asistente', label: 'Asistente' }] }];
     }
     return [
-        { id: 'resumen', label: 'Resumen', icono: 'house', hijos: [{ vista: 'daily', label: 'Daily', proximamente: !tieneCanales.value }, ...(tieneCanales.value ? [{ vista: 'control-gasto', label: 'Control de gasto' }, { vista: 'en-vivo', label: 'En vivo' }] : []), ...(tieneWeekly.value ? [{ vista: 'weekly', label: 'Weekly' }] : []), ...(tieneCanales.value ? [{ vista: 'optimizaciones', label: 'Optimizaciones' }] : []), { vista: 'historial', label: 'Historial de cambios' }] },
+        { id: 'resumen', label: 'Resumen', icono: 'house', hijos: [{ vista: 'daily', label: 'Daily', proximamente: !tieneCanales.value }, ...(tieneCanales.value ? [{ vista: 'control-gasto', label: 'Control de gasto' }, { vista: 'en-vivo', label: 'En vivo' }] : []), ...(tieneWeekly.value ? [{ vista: 'weekly', label: 'Weekly' }] : []), ...(tieneCanales.value ? [{ vista: 'optimizaciones', label: 'Optimizaciones' }] : []), { vista: 'historial', label: 'Historial de cambios' }, { vista: 'timeline', label: 'Timeline' }] },
         {
             id: 'analisis',
             label: 'Análisis',

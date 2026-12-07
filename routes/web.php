@@ -27,6 +27,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SinCreativoController;
 use App\Http\Controllers\SistemaOperativoController;
 use App\Http\Controllers\TareaMediosController;
+use App\Http\Controllers\TimelineController;
 use App\Http\Controllers\UsuariosController;
 use App\Http\Controllers\VideoCreativoController;
 use App\Http\Controllers\WeeklyController;
@@ -72,6 +73,9 @@ Route::middleware('auth')->group(function () {
         // Asistente (chat con IA, 2026-12-04): todos los roles; qué puede
         // consultar cada uno lo decide HerramientasAsistente.
         Route::get('/asistente', [AsistenteController::class, 'index'])->name('asistente');
+        // Timeline (2026-12-07): lectura aquí (el cliente solo si config('timeline.visible_cliente')); escritura solo EPA.
+        Route::get('/timeline', [TimelineController::class, 'index'])->name('timeline');
+        Route::get('/timeline/datos', [TimelineController::class, 'datos'])->name('timeline.datos');
         Route::get('/asistente/conversaciones', [AsistenteController::class, 'conversaciones'])->name('asistente.conversaciones');
         Route::get('/asistente/conversaciones/{id}', [AsistenteController::class, 'mensajes'])->whereNumber('id')->name('asistente.mensajes');
         Route::delete('/asistente/conversaciones/{id}', [AsistenteController::class, 'destroy'])->whereNumber('id')->name('asistente.destroy');
@@ -109,6 +113,12 @@ Route::middleware('auth')->group(function () {
             // Historial de cambios (2026-11-17): la auditoría del país en frases.
             Route::get('/historial', [HistorialController::class, 'index'])->name('historial');
             // Optimizaciones (2026-11-18): la bitácora de lo que se hace en las plataformas.
+            Route::post('/timeline/eventos', [TimelineController::class, 'store'])->name('timeline.store');
+            Route::put('/timeline/eventos/{evento}', [TimelineController::class, 'update'])->whereNumber('evento')->name('timeline.update');
+            Route::delete('/timeline/eventos/{evento}', [TimelineController::class, 'destroy'])->whereNumber('evento')->name('timeline.destroy');
+            Route::post('/timeline/eventos/{evento}/confirmar', [TimelineController::class, 'confirmar'])->whereNumber('evento')->name('timeline.confirmar');
+            Route::post('/timeline/eventos/{evento}/descartar', [TimelineController::class, 'descartar'])->whereNumber('evento')->name('timeline.descartar');
+            Route::post('/timeline/feriados', [TimelineController::class, 'feriados'])->middleware('throttle:6,1')->name('timeline.feriados');
             Route::get('/optimizaciones', [OptimizacionesController::class, 'index'])->name('optimizaciones');
             Route::post('/optimizaciones', [OptimizacionesController::class, 'store'])->name('optimizaciones.store');
             Route::post('/optimizaciones/importar', [OptimizacionesController::class, 'importar'])->name('optimizaciones.importar');
