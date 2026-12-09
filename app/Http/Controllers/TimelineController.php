@@ -7,9 +7,11 @@ use App\Models\TimelineEvento;
 use App\Services\Auditoria;
 use App\Services\Fuentes\PanelWeekly;
 use App\Services\Timeline\Feriados;
+use App\Support\CuentaActual;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -60,14 +62,18 @@ class TimelineController extends Controller
 
         $hoy = now()->toDateString();
         $dias = [];
-        foreach ($weekly->globalPaid($paisModelo->id, $pais, $desde, min($hasta, $hoy)) as $fecha => [$gasto, , $ordenes]) {
-            $dias[$fecha] = ['inversion' => $gasto, 'ordenes' => $ordenes];
+        // 28 días antes del rango: la base para comparar cada día con la media
+        // de su mismo día de la semana (las 4 semanas previas) y con el día anterior.
+        $conHistoria = CarbonImmutable::parse($desde)->subDays(28)->toDateString();
+        foreach ($weekly->globalPaid($paisModelo->id, $pais, $conHistoria, min($hasta, $hoy)) as $fecha => [$gasto, $nc, $ordenes, $installs]) {
+            $dias[$fecha] = ['inversion' => $gasto, 'nc' => $nc, 'ordenes' => $ordenes, 'installs' => $installs];
         }
 
         return response()->json([
             'eventos' => $eventos->map(fn (TimelineEvento $e) => $this->presentar($e, $request))->all(),
             'dias' => (object) $dias,
             'datosHasta' => $dias ? array_key_last($dias) : null,
+            'plan' => (object) $this->planDiario($paisModelo->id, $desde, $hasta),
         ]);
     }
 
@@ -136,6 +142,31 @@ class TimelineController extends Controller
         Auditoria::registrar('timeline.feriados', $request->user(), detalle: ['pais' => $pais, 'anio' => $anio, 'nuevos' => $r['nuevos']]);
 
         return response()->json($r);
+    }
+
+    /**
+     * Inversión diaria planeada de cada mes (Daily Paid, sin campañas _BRD_,
+     * como la inversión de Weekly): daily de plataforma de cada campaña, o su
+     * budget entre los días del plan.
+     *
+     * @return array<string, float> mes (YYYY-MM) => inversión por día
+     */
+    private function planDiario(int $paisId, string $desde, string $hasta): array
+    {
+        $planes = DB::table('daily_planes')->where('cuenta_id', CuentaActual::id())->where('pais_id', $paisId)->where('tipo', 'paid')
+            ->whereBetween('mes', [substr($desde, 0, 7), substr($hasta, 0, 7)])->get()->keyBy('id');
+        $plan = [];
+        foreach (DB::table('daily_campanias')->whereIn('plan_id', $planes->keys())->get() as $c) {
+            if (str_contains(strtoupper((string) $c->campania), '_BRD_')) {
+                continue;
+            }
+            $p = $planes[$c->plan_id];
+            $dias = $p->fecha_inicio && $p->fecha_fin ? CarbonImmutable::parse($p->fecha_inicio)->diffInDays(CarbonImmutable::parse($p->fecha_fin)) + 1 : 30;
+            $diario = $c->daily_plataforma !== null && (float) $c->daily_plataforma > 0 ? (float) $c->daily_plataforma : (float) $c->budget / max(1, $dias);
+            $plan[$p->mes] = ($plan[$p->mes] ?? 0) + $diario;
+        }
+
+        return array_filter(array_map(fn ($v) => round($v, 2), $plan));
     }
 
     /** @return array<string, mixed> */
