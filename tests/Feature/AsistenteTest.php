@@ -413,6 +413,22 @@ it('EPA: el gasto de hoy sale de las plataformas, por campaña y contra ayer a l
     expect(preguntaBasica($this->cliente, '¿Cuál es el gasto de hoy?'))->toContain('no está disponible para tu usuario');
 });
 
+it('EPA: "¿cuánto gastamos el 4 de diciembre?" siendo 4 da lo que va de hoy, y avisa si el día de la semana no cuadra', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 18:47', 'UTC')); // viernes
+    [$hoy] = EnVivoController::fechas('hoy');
+    $cuenta = CuentaPublicitaria::create(['pais_id' => $this->mx->id, 'plataforma' => 'tiktok', 'id_externo' => '1', 'nombre' => 'MX TikTok', 'tipo' => 'tada']);
+    DB::table('plataforma_anuncios_diario')->insert([
+        'cuenta_id' => 1, 'pais_id' => $this->mx->id, 'cuenta_publicitaria_id' => $cuenta->id, 'plataforma' => 'tiktok', 'fecha' => $hoy,
+        'campania_id' => 'c1', 'campania' => 'MEX_DTC_TAD_CNV_EPA_TKT', 'anuncio_id' => 'c1-a', 'costo' => 400, 'impresiones' => 10000, 'clicks' => 150, 'actualizado_en' => '2026-12-04 18:47:04',
+    ]);
+
+    expect(preguntaBasica($this->epa, '¿Cuánto gastamos el 4 de diciembre?'))->toContain('Gasto de hoy de **México**: **$400.00**')->not->toContain('_Ojo');
+    // El 4 de diciembre de 2026 es viernes: se responde por el 4 y se avisa cuál fue el jueves.
+    expect(preguntaBasica($this->epa, '¿Cuánto gastamos el jueves 4 de diciembre?'))
+        ->toStartWith('_Ojo: el 4 de diciembre fue viernes; el jueves fue el 3 de diciembre.')
+        ->toContain('Gasto de hoy de **México**: **$400.00**');
+});
+
 it('EPA: el gasto de un día concreto toma por medio la primera fuente con datos', function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-07 16:00', 'UTC'));
     $dia = '2026-12-06';
@@ -476,6 +492,27 @@ it('EPA: compara varios días con su gasto y resultados Paid, y dice cuál fue e
     expect(preguntaBasica($this->epa, 'compara del 4 al 5 de diciembre'))->toStartWith('El mejor día fue el **4 de diciembre**');
     expect(preguntaBasica($this->epa, '¿cómo nos fue el 5 de dic?'))
         ->toContain('Así nos fue el **5 de diciembre** en **México**: gasto **$350.00** ($300.00 de performance, sin BRD), **20 NC**, 30 órdenes y 40 installs Paid; CAC $15.00');
+});
+
+it('EPA: "¿cuánto gastamos el fin de semana?" da el total del viernes al domingo, sin necesitar el mes', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-07 16:00', 'UTC')); // lunes
+    foreach (['2026-12-03' => 999, '2026-12-04' => 100, '2026-12-05' => 350, '2026-12-06' => 90] as $fecha => $costo) {
+        DB::table('medios_diario')->insert([
+            'cuenta_id' => 1, 'pais_id' => $this->mx->id, 'fecha' => $fecha, 'medio' => 'meta', 'medio_original' => 'meta', 'origen' => 'csv',
+            'campania' => $fecha === '2026-12-05' ? 'MEX_BRD_MLM_AWA_EPA_FB-X' : 'MEX_DTC_TAD_CNV_EPA_FB-X', 'costo' => $costo, 'impresiones' => 0, 'clicks' => 0,
+        ]);
+    }
+
+    foreach (['Me podrías decir cuánto gastamos el fin de semana 4, 5 y 6', '¿cuánto gastamos el fin de semana?'] as $pregunta) {
+        expect(preguntaBasica($this->epa, $pregunta))
+            ->toStartWith('Gastamos **$540.00** USD en **México** el fin de semana (viernes 4 de diciembre al domingo 6 de diciembre) ($190.00 de performance, sin BRD).')
+            ->not->toContain('El mejor día')->not->toContain('noviembre');
+    }
+    expect(preguntaBasica($this->epa, 'cuanto gastamos del 4 al 6'))->toStartWith('Gastamos **$540.00** USD en **México** del 4 de diciembre al 6 de diciembre');
+
+    // En pleno sábado, "el fin de semana" es el que va (viernes y sábado).
+    $this->travelTo(CarbonImmutable::parse('2026-12-05 20:00', 'UTC'));
+    expect(preguntaBasica($this->epa, '¿cuánto gastamos el fin de semana?'))->toContain('el fin de semana (viernes 4 de diciembre al sábado 5 de diciembre)');
 });
 
 it('"el mejor" sin métrica responde por volumen y por costo; con métrica, solo esa', function () {

@@ -234,4 +234,37 @@ class CostosApiTest extends TestCase
         $cliente->paises()->attach($this->paisId);
         $this->actingAs($cliente)->get('/tada/pais/ecuador/en-vivo')->assertForbidden();
     }
+
+    public function test_en_vivo_abre_en_dtc_y_separa_la_cuenta_brand_y_las_campanias_brd(): void
+    {
+        $tada = CuentaPublicitaria::create(['pais_id' => $this->paisId, 'plataforma' => 'meta', 'id_externo' => '1', 'nombre' => 'Ecuador Meta (TaDa)', 'tipo' => 'tada']);
+        $brand = CuentaPublicitaria::create(['pais_id' => $this->paisId, 'plataforma' => 'meta', 'id_externo' => '2', 'nombre' => 'Ecuador Meta Brand', 'tipo' => 'brd']);
+        $this->travelTo(CarbonImmutable::parse('2026-12-09 12:00', 'America/Mexico_City'));
+        $fila = fn (CuentaPublicitaria $cp, string $campania, float $costo) => DB::table('plataforma_anuncios_diario')->insert([
+            'cuenta_id' => CuentaActual::id(), 'pais_id' => $this->paisId, 'cuenta_publicitaria_id' => $cp->id, 'plataforma' => 'meta', 'fecha' => '2026-12-08',
+            'campania_id' => $campania, 'campania' => $campania, 'anuncio_id' => $campania.'-a', 'costo' => $costo, 'impresiones' => 100, 'clicks' => 1, 'actualizado_en' => now(),
+        ]);
+        $hora = fn (CuentaPublicitaria $cp, string $campania, float $costo) => DB::table('plataforma_campanias_hora')->insert([
+            'cuenta_id' => CuentaActual::id(), 'pais_id' => $this->paisId, 'cuenta_publicitaria_id' => $cp->id, 'plataforma' => 'meta', 'fecha' => '2026-12-08', 'hora' => 10,
+            'campania_id' => $campania, 'campania' => $campania, 'costo' => $costo,
+        ]);
+        $fila($tada, 'ECU_DTC_TAD_CNV', 200);
+        $fila($tada, 'ECU_BRD_TAD_AWA', 30);       // BRD por nombre, en la cuenta de TaDa
+        $fila($brand, 'ECU_MLM_SHOPPING', 220);    // BRD por la cuenta Brand
+        $hora($tada, 'ECU_DTC_TAD_CNV', 200);
+        $hora($brand, 'ECU_MLM_SHOPPING', 220);
+
+        $user = User::factory()->create(['rol' => 'junior']);
+        $user->paises()->attach($this->paisId);
+        $costo = fn (array $campanias) => array_sum(array_map(fn ($c) => array_sum(array_map(fn ($g) => array_sum(array_map(fn ($a) => $a['m'][0], $g['anuncios'])), $c['conjuntos'])), $campanias));
+
+        $this->actingAs($user)->get('/tada/pais/ecuador/en-vivo?rango=ayer')->assertOk()
+            ->assertInertia(fn ($p) => $p->where('tipo', 'dtc')->where('hayBrd', true)
+                ->where('campanias', fn ($c) => $costo($c->toArray()) == 200)
+                ->where('graficas.series.meta.10.0', 200));
+        $this->actingAs($user)->get('/tada/pais/ecuador/en-vivo?rango=ayer&tipo=brd')
+            ->assertInertia(fn ($p) => $p->where('campanias', fn ($c) => $costo($c->toArray()) == 250)->where('graficas.series.meta.10.0', 220));
+        $this->actingAs($user)->get('/tada/pais/ecuador/en-vivo?rango=ayer&tipo=todo')
+            ->assertInertia(fn ($p) => $p->where('campanias', fn ($c) => $costo($c->toArray()) == 450)->where('graficas.series.meta.10.0', 420));
+    }
 }
