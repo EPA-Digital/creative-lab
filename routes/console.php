@@ -52,3 +52,11 @@ Schedule::command('costos:sincronizar-api')
     ->timezone('America/Mexico_City')
     ->hourlyAt(10)
     ->withoutOverlapping();
+
+// timeline:feriados -- 2026-12-07, pedido explícito: los feriados del año
+// siguiente llegan solos al Timeline como sugeridos (los confirma EPA). Una
+// vez al año, el 1 de diciembre; también hay un botón en la pestaña.
+Schedule::command('timeline:feriados')
+    ->timezone('America/Mexico_City')
+    ->yearlyOn(12, 1, '06:30')
+    ->withoutOverlapping();

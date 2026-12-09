@@ -24,6 +24,7 @@ class HistorialCambios
         'fuentes' => ['nombre' => 'Fuentes', 'eventos' => ['fuentes.venta_real']],
         'optimizaciones' => ['nombre' => 'Optimizaciones', 'eventos' => ['optimizacion.']],
         'weekly' => ['nombre' => 'Weekly', 'eventos' => ['weekly.']],
+        'timeline' => ['nombre' => 'Timeline', 'eventos' => ['timeline.']],
     ];
 
     private const CAMPOS = [
@@ -131,6 +132,12 @@ class HistorialCambios
             'medios.gasto_manual_borrado' => 'Borró un gasto capturado a mano.',
             'fuentes.venta_real' => 'Capturó la venta real '.(($d['tipo'] ?? '') === 'semana' ? 'de la semana del '.self::fecha($d['clave'] ?? null) : 'de '.self::mes($d['clave'] ?? '')).': '.
                 'órdenes '.($d['ordenes'] ?? '—').', NC '.($d['nc'] ?? '—').'.',
+            'timeline.creado' => 'Agregó "'.($d['titulo'] ?? 'un evento').'" al Timeline ('.self::rango($d).').',
+            'timeline.editado' => 'Editó "'.($d['titulo'] ?? 'un evento').'" del Timeline ('.self::rango($d).').',
+            'timeline.borrado' => 'Borró "'.($d['titulo'] ?? 'un evento').'" del Timeline ('.self::rango($d).').',
+            'timeline.confirmado' => 'Confirmó "'.($d['titulo'] ?? 'un evento').'" en el Timeline ('.self::rango($d).').',
+            'timeline.descartado' => 'Descartó "'.($d['titulo'] ?? 'un evento').'" del Timeline ('.self::rango($d).').',
+            'timeline.feriados' => 'Trajo los feriados de '.($d['anio'] ?? '').' al Timeline ('.($d['nuevos'] ?? 0).' nuevos).',
             'optimizacion.creada' => 'Registró una optimización ('.self::nombreTipo($d['tipo'] ?? '').') del '.self::fecha($d['fecha'] ?? null).self::enCampanias($d).'.',
             'optimizacion.editada' => 'Editó la optimización ('.self::nombreTipo($d['tipo'] ?? '').') del '.self::fecha($d['fecha'] ?? null).self::enCampanias($d).'.',
             'optimizacion.borrada' => 'Borró la optimización ('.self::nombreTipo($d['tipo'] ?? '').') del '.self::fecha($d['fecha'] ?? null).self::enCampanias($d).'.',
@@ -211,5 +218,14 @@ class HistorialCambios
     private static function mes(string $m): string
     {
         return preg_match('/^(\d{4})-(\d{2})$/', $m, $x) ? self::MESES[(int) $x[2] - 1].' '.$x[1] : $m;
+    }
+
+    /** "3 de nov." o "27 al 29 de nov." para el Timeline. */
+    private static function rango(array $d): string
+    {
+        $desde = $d['desde'] ?? null;
+        $hasta = $d['hasta'] ?? $desde;
+
+        return $desde === $hasta ? self::fecha($desde) : self::fecha($desde).' al '.self::fecha($hasta);
     }
 }

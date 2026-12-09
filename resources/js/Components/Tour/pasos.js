@@ -390,6 +390,17 @@ const miniSo = [
     titulo: 'Android contra iOS', texto: 'Installs, nuevos clientes, órdenes y registros de cada sistema, con su % del total.', botones: { siguiente: 'Terminar' } },
 ];
 
+const miniTimeline = [
+  { id: 't-vistas', vista: 'timeline', objetivo: T('timeline-vistas'), siNoExiste: 'saltar', monstruo: 'libros',
+    titulo: 'Mes o lista', texto: 'Calendario del mes o lista por fecha: los mismos eventos, dos formas de verlos.' },
+  { id: 't-grafica', vista: 'timeline', objetivo: T('timeline-grafica'), siNoExiste: 'saltar', monstruo: 'gotita',
+    titulo: 'Las franjas', texto: 'Las franjas son los eventos: verde si ayudaron, rojo si afectaron.' },
+  { id: 't-alertas', vista: 'timeline', objetivo: T('timeline-alertas'), siNoExiste: 'saltar', monstruo: 'rojo',
+    titulo: 'Pausas sin motivo', texto: 'Cuando una campaña se apaga sin motivo, aparece aquí. Explícala o márcala como error.' },
+  { id: 't-sugeridos', vista: 'timeline', objetivo: T('timeline-sugeridos'), siNoExiste: 'saltar', monstruo: 'verde',
+    titulo: 'Sugeridos', texto: 'Feriados que llegan solos. Nada se publica hasta que alguien lo confirma.', botones: { siguiente: 'Terminar' } },
+];
+
 export const TOURS = {
   epa,
   cliente,
@@ -408,6 +419,7 @@ export const TOURS = {
   'mini-funnel': miniFunnel,
   'mini-channel': miniChannel,
   'mini-so': miniSo,
+  'mini-timeline': miniTimeline,
 };
 
 /* Qué mini-tour abre el "?" de cada página (el motor lo usa con tada-tour-iniciar { tour: 'mini' }). */
@@ -428,6 +440,7 @@ export const MINI_POR_VISTA = {
   funnel: 'mini-funnel',
   channel: 'mini-channel',
   so: 'mini-so',
+  timeline: 'mini-timeline',
 };
 
 /* Tour principal según el rol. */

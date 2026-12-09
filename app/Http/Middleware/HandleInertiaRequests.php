@@ -63,6 +63,7 @@ class HandleInertiaRequests extends Middleware
             'asistenteConIa' => fn () => ClienteChatConRespaldo::iaDisponible(),
             // Países con AF data / Medios data / Fuentes (reglas en config/fuentes.php).
             'paisesConFuentes' => array_keys(config('fuentes', [])),
+            'timelineCliente' => (bool) config('timeline.visible_cliente'),
             'paisesConCanales' => array_keys(config('canales', [])),
             'paisesConWeekly' => config('weekly.paises', []),
             'misCuentas' => fn () => $this->contextoCuentas($request)['todas'],

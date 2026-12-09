@@ -29,6 +29,34 @@ class PanelWeekly
     private const SIGLAS = ['AND', 'RMK', 'LAL', 'CPA', 'CPM', 'NC', 'BI', 'ASA', 'RTB', 'MGM', 'CRM', 'SMART', 'V2', 'V3', 'V4'];
 
     /**
+     * Gasto y resultados Paid por día (sin BRD; AF data solo de la fuente
+     * Paid del país). También lo usa el Timeline (2026-12-07), para que las
+     * cifras de un día sean las mismas en las dos pestañas.
+     *
+     * @return array<string, array{0: float, 1: int, 2: int, 3: int}> fecha => [gasto, nc, ordenes, installs]
+     */
+    public function globalPaid(int $paisId, string $pais, string $desde, string $hasta): array
+    {
+        $cuentaId = CuentaActual::id();
+        $fuentePaid = config("fuentes.{$pais}.fuente_paid", 'TADA PERFORMANCE');
+        $global = [];
+        foreach (DB::table('medios_diario')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->whereBetween('fecha', [$desde, $hasta])
+            ->whereRaw("UPPER(campania) NOT LIKE ? ESCAPE '!'", ['%!_BRD!_%'])
+            ->selectRaw('fecha, SUM(costo) c')->groupBy('fecha')->get() as $f) {
+            $global[substr((string) $f->fecha, 0, 10)] = [round((float) $f->c, 2), 0, 0, 0];
+        }
+        foreach (DB::table('fuentes_appsflyer')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->whereBetween('fecha', [$desde, $hasta])
+            ->where('fuente_final', $fuentePaid)
+            ->selectRaw('fecha, SUM(nc) nc, SUM(ordenes) o, SUM(installs) i')->groupBy('fecha')->get() as $f) {
+            $d = substr((string) $f->fecha, 0, 10);
+            $global[$d] = [$global[$d][0] ?? 0, (int) $f->nc, (int) $f->o, (int) $f->i];
+        }
+        ksort($global);
+
+        return $global;
+    }
+
+    /**
      * global: [fecha, gasto, nc, ordenes, installs] (Paid).
      * campanias: [{id, campania, medio, tipo, auto, oculta}].
      * porCampania: [fecha, idx de campanias, gasto, nc, ordenes, installs, impresiones].
@@ -43,19 +71,7 @@ class PanelWeekly
         $fuentePaid = config("fuentes.{$pais}.fuente_paid", 'TADA PERFORMANCE');
 
         // --- Global Paid por día -----------------------------------------------------
-        $global = [];
-        foreach (DB::table('medios_diario')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->whereBetween('fecha', [$desde, $hasta])
-            ->whereRaw("UPPER(campania) NOT LIKE ? ESCAPE '!'", ['%!_BRD!_%'])
-            ->selectRaw('fecha, SUM(costo) c')->groupBy('fecha')->get() as $f) {
-            $global[substr((string) $f->fecha, 0, 10)] = [round((float) $f->c, 2), 0, 0, 0];
-        }
-        foreach (DB::table('fuentes_appsflyer')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->whereBetween('fecha', [$desde, $hasta])
-            ->where('fuente_final', $fuentePaid)
-            ->selectRaw('fecha, SUM(nc) nc, SUM(ordenes) o, SUM(installs) i')->groupBy('fecha')->get() as $f) {
-            $d = substr((string) $f->fecha, 0, 10);
-            $global[$d] = [$global[$d][0] ?? 0, (int) $f->nc, (int) $f->o, (int) $f->i];
-        }
-        ksort($global);
+        $global = $this->globalPaid($paisId, $pais, $desde, $hasta);
 
         // --- Por campaña ---------------------------------------------------------------
         $gastos = DB::table('medios_diario')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->whereBetween('fecha', [$desde, $hasta])
