@@ -21,10 +21,15 @@ use Illuminate\Console\Command;
  *
  *   php artisan reparar:imagenes-meta ecuador --mes=2026-10 --mes=2026-11
  *   php artisan reparar:imagenes-meta ecuador --mes=2026-10 --aplicar
+ *   php artisan reparar:imagenes-meta mexico --catalogo --aplicar
+ *
+ * --catalogo (2026-12-08): solo los anuncios de catálogo (CATALOG en el
+ * nombre del anuncio o de la campaña), que antes quedaban con la miniatura
+ * de 64x64 de Meta.
  */
 class RepararImagenesMeta extends Command
 {
-    protected $signature = 'reparar:imagenes-meta {pais} {--mes=* : YYYY-MM; sin --mes, todos los meses} {--cuenta= : slug de la cuenta (default tada)} {--aplicar : sin esto solo dice cuántos creativos tocaría}';
+    protected $signature = 'reparar:imagenes-meta {pais} {--mes=* : YYYY-MM; sin --mes, todos los meses} {--cuenta= : slug de la cuenta (default tada)} {--catalogo : solo anuncios de catálogo} {--aplicar : sin esto solo dice cuántos creativos tocaría}';
 
     protected $description = 'Vuelve a traer de Meta la imagen de los creativos de un país y la reemplaza (no toca las curadas a mano)';
 
@@ -51,11 +56,12 @@ class RepararImagenesMeta extends Command
             $creativos = Creativo::where('pais_id', $pais->id)
                 ->where('plataforma', 'meta')
                 ->when($meses !== [], fn ($q) => $q->whereHas('resultados', fn ($r) => $r->whereIn('mes', $meses)))
+                ->when($this->option('catalogo'), fn ($q) => $q->where(fn ($w) => $w->where('nombre_completo', 'like', '%CATALOG%')->orWhere('nombre_campania', 'like', '%CATALOG%')))
                 ->get(['id', 'ad_id', 'imagen_url'])
                 ->reject(fn (Creativo $c) => ImagenCacheService::esImagenCurada($c->imagen_url))
                 ->keyBy('ad_id');
 
-            $this->info("{$pais->nombre}: {$creativos->count()} creativo(s) de Meta".($meses ? ' en '.implode(', ', $meses) : '').' (sin contar los curados a mano).');
+            $this->info("{$pais->nombre}: {$creativos->count()} creativo(s) de Meta".($this->option('catalogo') ? ' de catálogo' : '').($meses ? ' en '.implode(', ', $meses) : '').' (sin contar los curados a mano).');
             if (! $this->option('aplicar')) {
                 $this->line('Corre de nuevo con --aplicar para reemplazar sus imágenes.');
 

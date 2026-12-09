@@ -204,6 +204,7 @@ class EnriquecedorCostosMeta
         $copyPorAdId = [];
         $hashPorAdId = [];
         $thumbnailPorAdId = [];
+        $productSetPorAdId = [];
         $hashesUnicos = [];
 
         // Tandas de 25 (antes 50: Meta rechazaba seguido las de 50 con
@@ -229,6 +230,7 @@ class EnriquecedorCostosMeta
                 $copyPorAdId += $r['copy'];
                 $hashPorAdId += $r['hashPorAdId'];
                 $thumbnailPorAdId += $r['thumbnailPorAdId'];
+                $productSetPorAdId += $r['productSetPorAdId'];
                 foreach ($r['hashPorAdId'] as $hash) {
                     $hashesUnicos[$hash] = true;
                 }
@@ -239,6 +241,14 @@ class EnriquecedorCostosMeta
 
         foreach ($hashPorAdId as $adId => $hash) {
             $url = $urlPorHash[$hash] ?? ($thumbnailPorAdId[$adId] ?? null);
+            if ($url) {
+                $imagenRemotaPorAdId[$adId] = $url;
+            }
+        }
+
+        $urlPorProductSet = $this->primerProductoDe(array_values(array_unique($productSetPorAdId)));
+        foreach ($productSetPorAdId as $adId => $set) {
+            $url = $urlPorProductSet[$set] ?? ($thumbnailPorAdId[$adId] ?? null);
             if ($url) {
                 $imagenRemotaPorAdId[$adId] = $url;
             }
@@ -272,7 +282,7 @@ class EnriquecedorCostosMeta
     private static function paramsTandaAds(array $tanda): array
     {
         return [
-            'fields' => 'id,effective_status,creative{body,title,image_url,thumbnail_url,asset_feed_spec{bodies,titles,images{hash,adlabels},asset_customization_rules{priority,image_label,customization_spec}}}',
+            'fields' => 'id,effective_status,creative{body,title,image_url,thumbnail_url,product_set_id,object_story_spec{template_data{child_attachments{image_hash,static_card}}},asset_feed_spec{bodies,titles,images{hash,adlabels},asset_customization_rules{priority,image_label,customization_spec}}}',
             'filtering' => json_encode([
                 ['field' => 'ad.id', 'operator' => 'IN', 'value' => array_values($tanda)],
                 ['field' => 'effective_status', 'operator' => 'IN', 'value' => self::TODOS_LOS_ESTADOS],
@@ -292,6 +302,7 @@ class EnriquecedorCostosMeta
         $copyPorAdId = [];
         $hashPorAdId = [];
         $thumbnailPorAdId = [];
+        $productSetPorAdId = [];
 
         foreach ($data['data'] ?? [] as $ad) {
             $statusPorAdId[$ad['id']] = $ad['effective_status'] ?? '';
@@ -303,6 +314,25 @@ class EnriquecedorCostosMeta
             $imagenRemota = $ad['creative']['image_url'] ?? null;
             if ($imagenRemota) {
                 $imagenRemotaPorAdId[$ad['id']] = $imagenRemota;
+
+                continue;
+            }
+            // Catálogo (2026-12-08, pedido explícito): no trae image_url y su
+            // thumbnail es de 64x64. Primero la tarjeta fija del carrusel
+            // (la que sube el equipo), si no, un producto del catálogo; la
+            // miniatura queda de último recurso.
+            $plantilla = $ad['creative']['object_story_spec']['template_data'] ?? null;
+            $productSet = $ad['creative']['product_set_id'] ?? null;
+            if ($plantilla !== null || $productSet !== null) {
+                $tarjeta = collect($plantilla['child_attachments'] ?? [])->first(fn ($c) => ! empty($c['image_hash']));
+                if ($tarjeta) {
+                    $hashPorAdId[$ad['id']] = $tarjeta['image_hash'];
+                } elseif ($productSet) {
+                    $productSetPorAdId[$ad['id']] = (string) $productSet;
+                }
+                if (! empty($ad['creative']['thumbnail_url'])) {
+                    $thumbnailPorAdId[$ad['id']] = $ad['creative']['thumbnail_url'];
+                }
 
                 continue;
             }
@@ -323,6 +353,7 @@ class EnriquecedorCostosMeta
             'copy' => $copyPorAdId,
             'hashPorAdId' => $hashPorAdId,
             'thumbnailPorAdId' => $thumbnailPorAdId,
+            'productSetPorAdId' => $productSetPorAdId,
         ];
     }
 
@@ -357,12 +388,13 @@ class EnriquecedorCostosMeta
                     'copy' => $a['copy'] + $b['copy'],
                     'hashPorAdId' => $a['hashPorAdId'] + $b['hashPorAdId'],
                     'thumbnailPorAdId' => $a['thumbnailPorAdId'] + $b['thumbnailPorAdId'],
+                    'productSetPorAdId' => $a['productSetPorAdId'] + $b['productSetPorAdId'],
                 ];
             }
 
             Log::warning('No se pudo traer status/imagen para una tanda de '.count($chunk)." ad(s) tras partir al mínimo (rate limit u otro error de la API): {$e->getMessage()}");
 
-            return ['status' => [], 'imagenRemota' => [], 'copy' => [], 'hashPorAdId' => [], 'thumbnailPorAdId' => []];
+            return ['status' => [], 'imagenRemota' => [], 'copy' => [], 'hashPorAdId' => [], 'thumbnailPorAdId' => [], 'productSetPorAdId' => []];
         }
     }
 
@@ -463,6 +495,37 @@ class EnriquecedorCostosMeta
         }
 
         return array_values(array_diff($adIds, array_keys($conActividad)));
+    }
+
+    /**
+     * Imagen del primer producto de cada product set (anuncios de catálogo
+     * sin tarjeta fija). Un set de catálogo se comparte entre muchos
+     * anuncios: una petición por set, en paralelo; si falla, ese set se
+     * queda con la miniatura.
+     *
+     * @param  list<string>  $sets
+     * @return array<string, string> product_set_id => url
+     */
+    private function primerProductoDe(array $sets): array
+    {
+        $urlPorSet = [];
+        foreach (array_chunk($sets, 10) as $grupo) {
+            $respuestas = $this->meta->getVarios(array_map(fn (string $set) => ["{$set}/products", ['fields' => 'image_url', 'limit' => '5']], $grupo));
+            foreach ($grupo as $k => $set) {
+                $r = $respuestas[$k] ?? null;
+                if ($r instanceof Throwable || ! is_array($r)) {
+                    Log::warning("No se pudo traer un producto del set de catálogo {$set}".($r instanceof Throwable ? ": {$r->getMessage()}" : ''));
+
+                    continue;
+                }
+                $url = collect($r['data'] ?? [])->pluck('image_url')->filter()->first();
+                if ($url) {
+                    $urlPorSet[$set] = $url;
+                }
+            }
+        }
+
+        return $urlPorSet;
     }
 
     /**
