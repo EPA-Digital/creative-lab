@@ -75,8 +75,31 @@ class TimelineTest extends TestCase
 
         $this->assertSame(['Final de LigaPro', 'Ley seca'], array_column($r->json('eventos'), 'titulo'));
         $this->assertSame('sugerido', $r->json('eventos.0.estado'));
-        $this->assertEquals(['inversion' => 400, 'ordenes' => 12], $r->json('dias.2026-11-26'));
+        $this->assertEquals(['inversion' => 400, 'nc' => 5, 'ordenes' => 12, 'installs' => 10], $r->json('dias.2026-11-26'));
         $this->assertSame('2026-11-26', $r->json('datosHasta'));
+    }
+
+    public function test_trae_las_4_semanas_previas_para_comparar_y_el_plan_diario_sin_brd(): void
+    {
+        DB::table('medios_diario')->insert([
+            // 28 días antes del 1 de noviembre: entra como base de la comparación.
+            ['cuenta_id' => CuentaActual::id(), 'pais_id' => $this->ec->id, 'fecha' => '2026-10-04', 'medio' => 'meta', 'medio_original' => 'meta', 'campania' => 'EC_CNV', 'costo' => 300],
+            ['cuenta_id' => CuentaActual::id(), 'pais_id' => $this->ec->id, 'fecha' => '2026-10-03', 'medio' => 'meta', 'medio_original' => 'meta', 'campania' => 'EC_CNV', 'costo' => 999],
+        ]);
+        $plan = DB::table('daily_planes')->insertGetId([
+            'cuenta_id' => CuentaActual::id(), 'pais_id' => $this->ec->id, 'mes' => '2026-11', 'tipo' => 'paid', 'fecha_inicio' => '2026-11-01', 'fecha_fin' => '2026-11-30',
+        ]);
+        DB::table('daily_campanias')->insert([
+            ['plan_id' => $plan, 'orden' => 1, 'medio' => 'meta', 'campania' => 'EC_CNV', 'daily_plataforma' => 500, 'budget' => 0],
+            ['plan_id' => $plan, 'orden' => 2, 'medio' => 'tiktok', 'campania' => 'EC_AWA', 'daily_plataforma' => null, 'budget' => 3000],
+            ['plan_id' => $plan, 'orden' => 3, 'medio' => 'meta', 'campania' => 'EC_BRD_X', 'daily_plataforma' => 900, 'budget' => 0],
+        ]);
+
+        $r = $this->datos($this->usuario())->assertOk();
+
+        $this->assertEquals(300, $r->json('dias.2026-10-04.inversion'));
+        $this->assertNull($r->json('dias.2026-10-03'));
+        $this->assertEquals(600, $r->json('plan.2026-11'));
     }
 
     public function test_el_cliente_no_ve_la_pestania_mientras_el_flag_este_apagado(): void
