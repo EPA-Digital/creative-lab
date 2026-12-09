@@ -63,7 +63,9 @@ class ClienteChatSinIa implements ClienteChat
                 ];
             }
 
-            return $this->texto($this->combinar($partes), $alTexto);
+            $pregunta = (string) collect($mensajes)->where('role', 'user')->pluck('content')->filter(fn ($c) => is_string($c))->last();
+
+            return $this->texto($this->avisoDiaSemana($pregunta).$this->combinar($partes), $alTexto);
         }
 
         $pregunta = (string) $ultimo['content'];
@@ -138,7 +140,10 @@ class ClienteChatSinIa implements ClienteChat
         $dias = $this->fechas($t);
         $esCreativos = (bool) preg_match('/creativ|\barte\b|anuncio/', $t) || count($this->meses($t)) >= 2;
         if (! $esCreativos && (count($dias) >= 2 || ($dias && preg_match('/resumen|como (nos )?(fue|va|le fue)|como estuvo|resultados|\bnc\b|new custom|ordenes|\bcac\b|\bcpo\b|compar|mejor|peor/', $t)))) {
-            return ['comparar_dias', array_filter(['pais' => $base['pais'] ?? null, 'fechas' => $dias])];
+            // "¿Cuánto gastamos…?" pide el gasto; "¿cuál fue el mejor?" o "cómo nos fue", la comparación.
+            $soloGasto = preg_match('/gast|cost|invers|invirti/', $t) && ! preg_match('/mejor|peor|compar|como (nos )?(fue|va|le fue)|resumen|resultados|\bnc\b|\bcac\b/', $t);
+
+            return ['comparar_dias', array_filter(['pais' => $base['pais'] ?? null, 'fechas' => $dias, 'enfoque' => $soloGasto ? 'gasto' : null, 'fin_de_semana' => str_contains($t, 'fin de semana') ?: null])];
         }
 
         // Lo de EPA se reconoce para todos: si un cliente lo pide, la
@@ -192,8 +197,11 @@ class ClienteChatSinIa implements ClienteChat
         // Antes caía en el resumen del mes de Creativos y respondía "no hay datos".
         $fecha = $this->fecha($t);
         $hoyCdmx = CarbonImmutable::now('America/Mexico_City')->toDateString();
-        if ($fecha && $fecha !== $hoyCdmx && preg_match('/gast|cost|invers|invirti|total|cuanto|spend/', $t) && ! preg_match('/creativ|\barte\b|anuncio/', $t)) {
-            return ['gasto_dia', array_filter(['pais' => $base['pais'] ?? null, 'fecha' => $fecha, 'campania' => $this->campania($pregunta)])];
+        if ($fecha && preg_match('/gast|cost|invers|invirti|total|cuanto|spend/', $t) && ! preg_match('/creativ|\barte\b|anuncio/', $t)) {
+            // La fecha de hoy ("el 9 de diciembre" siendo 9): lo que va del día, de las plataformas.
+            return $fecha === $hoyCdmx
+                ? ['gasto_hoy', array_filter(['pais' => $base['pais'] ?? null, 'dia' => 'hoy', 'campania' => $this->campania($pregunta)])]
+                : ['gasto_dia', array_filter(['pais' => $base['pais'] ?? null, 'fecha' => $fecha, 'campania' => $this->campania($pregunta)])];
         }
         // Lo que una campaña DEBE gastar hoy (plan del Daily) y lo que lleva.
         $campania = $this->campania($pregunta);
@@ -352,6 +360,40 @@ class ClienteChatSinIa implements ClienteChat
             preg_match_all('/\d{1,2}/', $m[1], $n);
             $numeros = array_map('intval', $n[0]);
             $mesPalabra = $m[2];
+        }
+        // Sin mes ("el fin de semana 4, 5 y 6", "del 4 al 6"): el mes en curso,
+        // o el anterior si alguno de los días todavía no llega.
+        if ($numeros === null && (preg_match('/\b(\d{1,2}) al (?:el )?(\d{1,2})\b/', $t, $r) && (int) $r[1] < (int) $r[2] && (int) $r[2] <= 31)) {
+            $numeros = range((int) $r[1], (int) $r[2]);
+        } elseif ($numeros === null && preg_match('/\b(\d{1,2}(?:\s*(?:,|y)\s*\d{1,2})+)\b(?! de \d)/', $t, $r) && preg_match('/\bdias?\b|fin de semana|\bdel\b|\bel\b|\blos\b/', $t) && ! preg_match('/\bde ('.$palabras.')\b|\/|20\d{2}-/', $t)) {
+            preg_match_all('/\d{1,2}/', $r[1], $n);
+            $numeros = array_map('intval', $n[0]);
+        }
+        if ($numeros !== null && ! isset($mesPalabra)) {
+            $numeros = array_values(array_filter($numeros, fn ($n) => $n >= 1 && $n <= 31));
+            $hoy = CarbonImmutable::now('America/Mexico_City')->startOfDay();
+            $mes = max($numeros) > $hoy->day ? $hoy->startOfMonth()->subMonth() : $hoy->startOfMonth();
+            $resultado = [];
+            foreach (array_unique($numeros) as $dia) {
+                if ($dia <= $mes->daysInMonth) {
+                    $resultado[] = $mes->setDay($dia)->toDateString();
+                }
+            }
+            sort($resultado);
+
+            return array_slice($resultado, 0, 31);
+        }
+        // "El fin de semana" sin días: viernes a domingo, el que va o el último.
+        if ($numeros === null && preg_match('/fin de semana/', $t) && ! preg_match('/\d/', $t)) {
+            $hoy = CarbonImmutable::now('America/Mexico_City')->startOfDay();
+            $enCurso = $hoy->dayOfWeekIso >= 5;
+            $viernes = $enCurso ? $hoy->startOfWeek()->addDays(4) : $hoy->startOfWeek()->subDays(3);
+            if ($enCurso && preg_match('/pasado|anterior/', $t)) {
+                $viernes = $viernes->subWeek();
+            }
+            $fin = $viernes->addDays(2)->min($hoy);
+
+            return collect(range(0, (int) $viernes->diffInDays($fin)))->map(fn ($i) => $viernes->addDays($i)->toDateString())->all();
         }
         if ($numeros === null) {
             $una = $this->fecha($t);
@@ -560,7 +602,7 @@ class ClienteChatSinIa implements ClienteChat
             },
             'gasto_hoy' => $this->fGastoHoy($d),
             'gasto_dia' => $this->fGastoDia($d),
-            'comparar_dias' => $this->fCompararDias($d),
+            'comparar_dias' => $this->fCompararDias($d, $input),
             'historial_cambios' => $this->fHistorial($d, $input),
             default => 'Listo.',
         };
@@ -929,7 +971,7 @@ class ClienteChatSinIa implements ClienteChat
         return $texto;
     }
 
-    private function fCompararDias(array $d): string
+    private function fCompararDias(array $d, array $input = []): string
     {
         $dias = $d['dias'];
         $legible = fn (string $f) => $this->fechaLegible($f);
@@ -952,7 +994,17 @@ class ClienteChatSinIa implements ClienteChat
                 $x['con_appsflyer'] ? $this->valor('nc', $x['nc']) : '—', $x['con_appsflyer'] ? $this->valor('ordenes', $x['ordenes']) : '—',
                 $this->valor('cac', $x['cac']), $this->valor('cpo', $x['cpo']),
             ], $dias);
-            if ($d['mejor_por_cac']) {
+            if (($input['enfoque'] ?? null) === 'gasto') {
+                $total = array_sum(array_column($dias, 'gasto'));
+                $perf = array_sum(array_column($dias, 'gasto_performance'));
+                $desde = $legible($dias[0]['fecha']);
+                $hasta = $legible(end($dias)['fecha']);
+                $cuando = ($input['fin_de_semana'] ?? false)
+                    ? 'el fin de semana ('.$this->diaSemana($dias[0]['fecha'])." {$desde} al ".$this->diaSemana(end($dias)['fecha'])." {$hasta})"
+                    : "del {$desde} al {$hasta}";
+                $partes[] = "Gastamos **{$this->valor('gasto', $total)}** USD en **{$d['pais']}** {$cuando}"
+                    .($perf != $total ? " ({$this->valor('gasto', $perf)} de performance, sin BRD)" : '').'.';
+            } elseif ($d['mejor_por_cac']) {
                 $m = collect($dias)->firstWhere('fecha', $d['mejor_por_cac']);
                 $frase = "El mejor día fue el **{$legible($m['fecha'])}**: el CAC más bajo ({$this->valor('cac', $m['cac'])}) con {$m['nc']} NC.";
                 if ($d['mas_nc'] && $d['mas_nc'] !== $d['mejor_por_cac']) {
@@ -1063,6 +1115,36 @@ class ClienteChatSinIa implements ClienteChat
         $partes[] = '_Se ve por el gasto, no por el estado en la plataforma: una campaña sin gasto puede estar activa sin entregar._';
 
         return implode("\n\n", $partes);
+    }
+
+    /**
+     * "El martes 9 de diciembre" cuando el 9 fue miércoles: se responde por el
+     * número y se avisa cuál fue el martes, para que no pase desapercibido.
+     */
+    private function avisoDiaSemana(string $pregunta): string
+    {
+        $t = ' '.Str::lower(Str::ascii($pregunta)).' ';
+        $dias = ['lunes' => 1, 'martes' => 2, 'miercoles' => 3, 'jueves' => 4, 'viernes' => 5, 'sabado' => 6, 'domingo' => 7];
+        if (! preg_match('/\b('.implode('|', array_keys($dias)).') (\d{1,2})\b/', $t, $m) || ! ($fecha = $this->fecha($t))) {
+            return '';
+        }
+        $dicho = $dias[$m[1]];
+        $f = CarbonImmutable::parse($fecha);
+        if ((int) $m[2] !== $f->day || $f->dayOfWeekIso === $dicho) {
+            return '';
+        }
+        // El día con ese nombre más cercano a la fecha pedida (máximo 3 días antes o después).
+        $delta = $dicho - $f->dayOfWeekIso;
+        $delta = $delta > 3 ? $delta - 7 : ($delta < -3 ? $delta + 7 : $delta);
+        $otro = $f->addDays($delta);
+
+        return "_Ojo: el {$this->fechaLegible($fecha)} fue {$this->diaSemana($fecha)}; el {$m[1]} fue el {$this->fechaLegible($otro->toDateString())}. "
+            .'Te respondo por el '.$f->day.'; pregúntame por el '.$otro->day.' si era ese._'."\n\n";
+    }
+
+    private function diaSemana(string $fecha): string
+    {
+        return ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][CarbonImmutable::parse($fecha)->dayOfWeekIso - 1];
     }
 
     private function fechaLegible(string $fecha): string

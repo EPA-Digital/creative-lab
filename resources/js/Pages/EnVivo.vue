@@ -19,6 +19,8 @@ import { mensajeDeError, notificar } from '@/avisos';
 const props = defineProps({
     pais: { type: String, required: true },
     rango: { type: String, default: 'hoy' },
+    tipo: { type: String, default: 'dtc' },
+    hayBrd: { type: Boolean, default: false },
     desde: { type: String, required: true },
     hasta: { type: String, required: true },
     campanias: { type: Array, default: () => [] },
@@ -33,6 +35,12 @@ const RANGOS = [
     { key: '7d', label: '7 días' },
     { key: 'mes', label: 'Mes' },
 ];
+// DTC por defecto: el gasto de TaDa sin la cuenta Brand ni campañas _BRD_.
+const TIPOS = [
+    { key: 'dtc', label: 'DTC' },
+    { key: 'brd', label: 'BRD' },
+    { key: 'todo', label: 'Todo' },
+];
 const PLATAFORMAS = [
     { key: 'todas', label: 'Todas' },
     { key: 'meta', label: 'Meta' },
@@ -44,7 +52,9 @@ const busqueda = ref('');
 const abiertas = ref(new Set());
 const actualizando = ref(false);
 
-const cambiarRango = (r) => router.get(location.pathname, { rango: r }, { preserveScroll: true, preserveState: true });
+const navegar = (params) => router.get(location.pathname, { rango: props.rango, tipo: props.tipo, ...params }, { preserveScroll: true, preserveState: true });
+const cambiarRango = (r) => navegar({ rango: r });
+const cambiarTipo = (t) => navegar({ tipo: t });
 
 // --- Sumas: m = [costo, impresiones, clicks]; d = lo mismo desde la actualización anterior.
 const suma = (lista) =>
@@ -177,6 +187,9 @@ onBeforeUnmount(() => clearInterval(recarga));
                 <div class="filtros">
                     <div class="periodo-toggle" role="group" aria-label="Periodo">
                         <button v-for="r in RANGOS" :key="r.key" type="button" :class="{ activo: rango === r.key }" @click="cambiarRango(r.key)">{{ r.label }}</button>
+                    </div>
+                    <div v-if="hayBrd" class="periodo-toggle" role="group" aria-label="Tipo de cuenta">
+                        <button v-for="t in TIPOS" :key="t.key" type="button" :class="{ activo: props.tipo === t.key }" @click="cambiarTipo(t.key)">{{ t.label }}</button>
                     </div>
                     <div class="periodo-toggle" role="group" aria-label="Plataforma">
                         <button v-for="p in PLATAFORMAS" :key="p.key" type="button" :class="{ activo: plataforma === p.key }" @click="plataforma = p.key">{{ p.label }}</button>

@@ -12,6 +12,7 @@ use App\Services\Ingesta\MetaApiClient;
 use App\Services\Ingesta\TiktokApiClient;
 use App\Support\CuentaActual;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,18 +29,23 @@ class EnVivoController extends Controller
 {
     public const RANGOS = ['hoy', 'ayer', '7d', 'mes'];
 
+    /** DTC (TaDa, sin Brand), BRD (cuenta Brand o campañas _BRD_) o todo junto. */
+    public const TIPOS = ['dtc', 'brd', 'todo'];
+
     public function index(Request $request, string $pais): Response
     {
         $paisModelo = $this->paisDesdeSlug($pais);
         $rango = in_array($request->query('rango'), self::RANGOS, true) ? $request->query('rango') : 'hoy';
         [$desde, $hasta] = self::fechas($rango);
+        $tipo = in_array($request->query('tipo'), self::TIPOS, true) ? $request->query('tipo') : 'dtc';
+        $deTipo = self::filtroTipo($paisModelo->id, $tipo);
 
         // El "desde la última actualización" solo vale para filas que tocó la última corrida.
         $ultima = DB::table('sincronizaciones_costos')->where('cuenta_id', CuentaActual::id())->whereNotNull('terminado_en')
             ->orderByDesc('terminado_en')->value('iniciado_en') ?? '9999-12-31';
         $filas = DB::table('plataforma_anuncios_diario')
             ->where('cuenta_id', CuentaActual::id())->where('pais_id', $paisModelo->id)
-            ->whereBetween('fecha', [$desde, $hasta])
+            ->whereBetween('fecha', [$desde, $hasta])->where($deTipo)
             ->groupBy('plataforma', 'campania_id', 'conjunto_id', 'anuncio_id')
             ->selectRaw('plataforma, campania_id, MAX(campania) campania, conjunto_id, MAX(conjunto) conjunto, anuncio_id, MAX(anuncio) anuncio,
                 SUM(costo) costo, SUM(impresiones) impresiones, SUM(clicks) clicks,
@@ -74,12 +80,14 @@ class EnVivoController extends Controller
         return Inertia::render('EnVivo', [
             'pais' => $pais,
             'rango' => $rango,
+            'tipo' => $tipo,
+            'hayBrd' => self::hayBrd($paisModelo->id, $desde, $hasta),
             'desde' => $desde,
             'hasta' => $hasta,
             'campanias' => $campanias,
             'conDelta' => $corridas >= 2,
             'actualizadoDatos' => $filas->max('actualizado'),
-            'graficas' => self::graficas($paisModelo->id, $rango, $desde, $hasta),
+            'graficas' => self::graficas($paisModelo->id, $rango, $desde, $hasta, $tipo),
         ]);
     }
 
@@ -92,9 +100,10 @@ class EnVivoController extends Controller
      *
      * @return array<string, mixed>
      */
-    public static function graficas(int $paisId, string $rango, string $desde, string $hasta): array
+    public static function graficas(int $paisId, string $rango, string $desde, string $hasta, string $tipo = 'todo'): array
     {
         $cuentaId = CuentaActual::id();
+        $deTipo = self::filtroTipo($paisId, $tipo);
         $vacio = fn (int $n) => array_fill(0, $n, [0.0, 0, 0]);
 
         if (in_array($rango, ['hoy', 'ayer'], true)) {
@@ -103,7 +112,7 @@ class EnVivoController extends Controller
             $comparacion = [];
             $ultimaHora = null;
             $filas = DB::table('plataforma_campanias_hora')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)
-                ->whereIn('fecha', [$previo, $desde])
+                ->whereIn('fecha', [$previo, $desde])->where($deTipo)
                 ->groupBy('fecha', 'hora', 'plataforma')
                 ->selectRaw('fecha, hora, plataforma, SUM(costo) costo, SUM(impresiones) impresiones, SUM(clicks) clicks')->get();
             foreach ($filas as $f) {
@@ -117,7 +126,7 @@ class EnVivoController extends Controller
                 }
             }
             $mini = [];
-            foreach (DB::table('plataforma_campanias_hora')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->where('fecha', $desde)
+            foreach (DB::table('plataforma_campanias_hora')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->where('fecha', $desde)->where($deTipo)
                 ->groupBy('plataforma', 'campania_id', 'hora')->selectRaw('plataforma, campania_id, hora, SUM(costo) costo')->get() as $f) {
                 $k = $f->plataforma.'|'.$f->campania_id;
                 $mini[$k] ??= array_fill(0, 24, 0.0);
@@ -128,6 +137,7 @@ class EnVivoController extends Controller
             $plan = DB::table('daily_campanias')->join('daily_planes', 'daily_planes.id', '=', 'daily_campanias.plan_id')
                 ->where('daily_planes.cuenta_id', $cuentaId)->where('daily_planes.pais_id', $paisId)
                 ->where('daily_planes.mes', substr($desde, 0, 7))->whereIn('daily_campanias.medio', ['meta', 'tiktok', 'google'])
+                ->when($tipo !== 'todo', fn ($q) => $q->whereRaw('INSTR(UPPER(COALESCE(daily_campanias.campania, \'\')), \'_BRD_\') '.($tipo === 'brd' ? '>' : '=').' 0'))
                 ->groupBy('daily_campanias.medio')->selectRaw('daily_campanias.medio, SUM(daily_campanias.daily_plataforma) d')
                 ->pluck('d', 'medio')->map(fn ($d) => round((float) $d, 2))->filter(fn ($d) => $d > 0)->all();
 
@@ -144,13 +154,13 @@ class EnVivoController extends Controller
         }
         $pos = array_flip($fechas);
         $series = [];
-        foreach (DB::table('plataforma_anuncios_diario')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->whereBetween('fecha', [$desde, $hasta])
+        foreach (DB::table('plataforma_anuncios_diario')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->whereBetween('fecha', [$desde, $hasta])->where($deTipo)
             ->groupBy('fecha', 'plataforma')->selectRaw('fecha, plataforma, SUM(costo) costo, SUM(impresiones) impresiones, SUM(clicks) clicks')->get() as $f) {
             $series[$f->plataforma] ??= $vacio(count($fechas));
             $series[$f->plataforma][$pos[substr((string) $f->fecha, 0, 10)]] = [round((float) $f->costo, 2), (int) $f->impresiones, (int) $f->clicks];
         }
         $mini = [];
-        foreach (DB::table('plataforma_anuncios_diario')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->whereBetween('fecha', [$desde, $hasta])
+        foreach (DB::table('plataforma_anuncios_diario')->where('cuenta_id', $cuentaId)->where('pais_id', $paisId)->whereBetween('fecha', [$desde, $hasta])->where($deTipo)
             ->groupBy('plataforma', 'campania_id', 'fecha')->selectRaw('plataforma, campania_id, fecha, SUM(costo) costo')->get() as $f) {
             $k = $f->plataforma.'|'.$f->campania_id;
             $mini[$k] ??= array_fill(0, count($fechas), 0.0);
@@ -194,6 +204,39 @@ class EnVivoController extends Controller
             'mes' => [$hoy->startOfMonth()->toDateString(), $hoy->toDateString()],
             default => [$hoy->toDateString(), $hoy->toDateString()],
         };
+    }
+
+    /**
+     * BRD = la cuenta publicitaria es de tipo "brd" (p. ej. "Ecuador Meta Brand")
+     * o la campaña lleva _BRD_ en el nombre; DTC es el resto. Sirve para
+     * plataforma_anuncios_diario y plataforma_campanias_hora.
+     */
+    public static function filtroTipo(int $paisId, string $tipo): Closure
+    {
+        $ids = $tipo === 'todo' ? [] : self::cuentasBrd($paisId);
+        $esBrdNombre = "INSTR(UPPER(COALESCE(campania, '')), '_BRD_') > 0";
+
+        return function ($q) use ($tipo, $ids, $esBrdNombre) {
+            if ($tipo === 'brd') {
+                $q->where(fn ($w) => $w->whereIn('cuenta_publicitaria_id', $ids ?: [0])->orWhereRaw($esBrdNombre));
+            } elseif ($tipo === 'dtc') {
+                $q->whereNotIn('cuenta_publicitaria_id', $ids ?: [0])->whereRaw("NOT ({$esBrdNombre})");
+            }
+        };
+    }
+
+    /** Solo se muestra el selector si el país tiene algo de BRD en el periodo. */
+    private static function hayBrd(int $paisId, string $desde, string $hasta): bool
+    {
+        return self::cuentasBrd($paisId) !== [] || DB::table('plataforma_anuncios_diario')->where('cuenta_id', CuentaActual::id())->where('pais_id', $paisId)
+            ->whereBetween('fecha', [$desde, $hasta])->whereRaw("INSTR(UPPER(COALESCE(campania, '')), '_BRD_') > 0")->exists();
+    }
+
+    /** @return list<int> */
+    private static function cuentasBrd(int $paisId): array
+    {
+        return DB::table('cuentas_publicitarias')->where('cuenta_id', CuentaActual::id())->where('pais_id', $paisId)
+            ->where('tipo', 'brd')->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
     private function paisDesdeSlug(string $pais): Pais
