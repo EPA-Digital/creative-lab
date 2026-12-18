@@ -6,6 +6,7 @@ import { Head, router } from '@inertiajs/vue3';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // Diario medio / Diario campaña (2026-11-18, pedido explícito) -- réplica de
 // diario.medio.2026 y diario.campaña.2026: por día, la inversión de
@@ -27,7 +28,6 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
 const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const DIA_LETRA = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
 const etiquetaMes = (m) => `${MESES[+m.slice(5, 7) - 1].replace(/^./, (c) => c.toUpperCase())} ${m.slice(0, 4)}`;
-const MES_OPCIONES = computed(() => props.meses.map((m) => ({ key: m, label: etiquetaMes(m) })));
 const cambiarMes = (mes) => router.get(location.pathname, { mes }, { preserveScroll: true });
 
 // --- Métricas (mismas columnas y fórmulas que la hoja) --------------------------
@@ -124,7 +124,7 @@ const despuesDeHasta = (fecha) => !!props.hasta && fecha > props.hasta;
 
                 <template v-else>
                     <div class="resumen-filtros">
-                        <FiltroDropdown label="Mes" :model-value="mes" :options="MES_OPCIONES" data-tour="diario-mes" @update:model-value="cambiarMes" />
+                        <SelectorFechas modo="mes" label="Mes" :desde="mes" :meses="meses" data-tour="diario-mes" @cambio="cambiarMes($event.desde)" />
                         <div v-if="esMedio" class="periodo" data-tour="diario-medios">
                             <span class="periodo-label mono">Medio</span>
                             <div class="chips" role="group" aria-label="Medio">

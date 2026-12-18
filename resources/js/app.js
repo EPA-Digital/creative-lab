@@ -13,7 +13,8 @@ import { crearTour } from './Components/Tour/motorTour';
 import { TOURS, elegirTour, MINI_POR_VISTA } from './Components/Tour/pasos';
 import { dibujarMonstruo } from './Components/Tour/monstruosTour';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+// Nombre en la pestaña del navegador (2026-12-17, pedido explícito: que no diga "Laravel").
+const appName = 'EPA';
 
 // Overlay de carga (2026-09-24) -- mini-app Vue aparte, montada en su
 // propio nodo al final de <body>, fuera del árbol de Inertia. Así
@@ -36,7 +37,7 @@ createApp(Avisos).mount(avisosHost);
 iniciarSeguimientoMedios();
 
 createInertiaApp({
-    title: (title) => `${title} - ${appName}`,
+    title: (title) => (title ? `${title} | ${appName}` : appName),
     resolve: (name) =>
         resolvePageComponent(
             `./Pages/${name}.vue`,

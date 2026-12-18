@@ -7,6 +7,7 @@ import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import InfoTip from '@/Components/InfoTip.vue';
 import { mensajeDeError, notificar } from '@/avisos';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // Fuentes (2026-11-13, pedido explícito; empieza con Ecuador). Puerto de la
 // vista "TaDa Ecuador · Desempeño de marketing" al dashboard: solo el total
@@ -402,8 +403,7 @@ function cambiarCorte(valor) {
                         <p class="subtitle">Venta real por canal: el total del negocio se reparte con el mix de AppsFlyer, y de ahí a los anuncios.</p>
                     </div>
                     <div v-if="ultimoAf" class="corte-control">
-                        <label class="corte-label mono" for="fuentes-corte">Fecha de corte</label>
-                        <input id="fuentes-corte" type="date" :value="props.corte" :max="hoyLocal()" @change="cambiarCorte($event.target.value)" />
+                        <SelectorFechas modo="dia" label="Fecha de corte" :desde="props.corte" :max="hoyLocal()" alinear="der" @cambio="cambiarCorte($event.desde)" />
                         <p class="corte-hint">
                             <template v-if="corteAuto">Último día con AppsFlyer ({{ fechaLarga(ultimoAf) }}).</template>
                             <template v-else>Elegida a mano. <button type="button" class="link-btn" @click="cambiarCorte(ultimoAf)">Usar el último día con AppsFlyer</button></template>

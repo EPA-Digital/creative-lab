@@ -10,6 +10,7 @@ import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import InfoTip from '@/Components/InfoTip.vue';
 import { formatNumeroExacto } from '@/motor';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // Medios data (2026-11-13, pedido explícito): el gasto del mes por medio y
 // campaña, como la pestaña data.medios de la hoja. Facebook y TikTok vienen
@@ -86,7 +87,6 @@ function borrarGasto(f) {
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const etiquetaMes = (m) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-const mesOpciones = computed(() => props.meses.map((m) => ({ key: m, label: etiquetaMes(m) })));
 const cambiarMes = (mes) => router.get(location.pathname, { mes }, { preserveScroll: true });
 
 const usd = (v) => (v == null ? '—' : `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
@@ -205,10 +205,7 @@ function descargarCsv() {
                                 <option v-for="m in mediosManuales" :key="m" :value="m">{{ m }}</option>
                             </select>
                         </label>
-                        <label>
-                            <span class="filtro-label mono">Fecha</span>
-                            <input v-model="nuevo.fecha" type="date" required />
-                        </label>
+                        <SelectorFechas v-model:desde="nuevo.fecha" modo="dia" label="Fecha" variante="campo" />
                         <label>
                             <span class="filtro-label mono">Gasto (USD)</span>
                             <input v-model="nuevo.gasto" type="text" inputmode="decimal" placeholder="0.00" required />
@@ -226,7 +223,7 @@ function descargarCsv() {
 
                 <template v-else>
                     <div class="resumen-filtros filtros" data-tour="medios-filtros">
-                        <FiltroDropdown label="Mes" :model-value="mes" :options="mesOpciones" @update:model-value="cambiarMes" />
+                        <SelectorFechas modo="mes" label="Mes" :desde="mes" :meses="meses" @cambio="cambiarMes($event.desde)" />
                         <FiltroDropdown v-model="filtroMedio" label="Medio" :options="medioOpciones" />
                         <FiltroDropdown v-model="filtroMarca" label="Marca" :options="marcaOpciones" />
                         <div class="buscador">

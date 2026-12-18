@@ -9,6 +9,7 @@ import { fechaHora, fechaCorta, hoyCdmx } from '@/fechas';
 import CampaniasPais from '@/Components/CampaniasPais.vue';
 import InfoTip from '@/Components/InfoTip.vue';
 import { confirmar, notificar } from '@/avisos';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // Gestión de apps de AppsFlyer por país (tabla appsflyer_apps, 2026-08-12) --
 // antes solo se podían cargar por seeder/tinker. Mismo patrón de axios+JSON
@@ -450,8 +451,8 @@ async function guardar() {
                                 </select>
                             </div>
                             <div class="import-col">
-                                <label for="tipoDesde">Vigente desde</label>
-                                <input id="tipoDesde" v-model="nuevoTipo.vigente_desde" type="date" />
+                                <label>Vigente desde</label>
+                                <SelectorFechas v-model:desde="nuevoTipo.vigente_desde" modo="dia" variante="campo" :atajos="false" />
                             </div>
                             <div class="import-col">
                                 <label for="tipoTasa">1 USD =</label>

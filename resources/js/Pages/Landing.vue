@@ -61,7 +61,7 @@ function seleccionarPais(pais) {
 </script>
 
 <template>
-    <Head title="TaDa Creative Intelligence" />
+    <Head title="Inicio" />
 
     <header class="topbar">
         <div class="brand"><h1>TaDa Creative Intelligence</h1></div>

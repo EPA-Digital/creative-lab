@@ -165,7 +165,7 @@ onBeforeUnmount(() => clearInterval(recarga));
 </script>
 
 <template>
-    <Head title="En vivo" />
+    <Head :title="`En vivo — ${nombrePais(pais)}`" />
     <DashboardLayout :pais="pais" vista-activa="en-vivo">
         <div class="page">
             <div class="page-inner">
@@ -584,5 +584,23 @@ onBeforeUnmount(() => clearInterval(recarga));
     text-align: center;
     padding: 24px 0;
     margin: 0;
+}
+
+/* Celular (2026-12-17, sistema responsivo). */
+@media (max-width: 640px) {
+    .graficas-fila,
+    .metricas {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .buscar {
+        min-width: 0;
+        width: 100%;
+    }
+    .tabla td.col-nombre {
+        min-width: 220px;
+    }
 }
 </style>

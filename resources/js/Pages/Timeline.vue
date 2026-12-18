@@ -5,7 +5,7 @@ import axios from 'axios';
 import DashboardLayout from '@/Layouts/DashboardLayout.vue';
 import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
-import SelectorFechas from '@/Components/Timeline/SelectorFechas.vue';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 import { mensajeDeError, notificar } from '@/avisos';
 import { nombrePais, urlPais } from '@/rutas';
 
@@ -566,7 +566,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <Head title="Timeline" />
+    <Head :title="`Timeline — ${nombrePais(pais)}`" />
     <DashboardLayout :pais="pais" vista-activa="timeline">
         <div class="page">
             <div class="page-inner">
@@ -915,7 +915,7 @@ onBeforeUnmount(() => {
 
                     <div class="campo">
                         <span class="campo-label mono">Cuándo</span>
-                        <SelectorFechas v-model:desde="form.desde" v-model:hasta="form.hasta" :error="errores.desde || errores.hasta || ''" />
+                        <SelectorFechas v-model:desde="form.desde" v-model:hasta="form.hasta" variante="campo" hasta-opcional :atajos="false" :error="errores.desde || errores.hasta || ''" />
                     </div>
 
                     <div class="campo">
@@ -1886,6 +1886,16 @@ button:focus-visible,
     .lista-item {
         flex-direction: column;
         gap: 4px;
+    }
+}
+
+/* Celular (2026-12-17, sistema responsivo). */
+@media (max-width: 640px) {
+    .rapido {
+        width: min(320px, calc(100vw / var(--zoom-factor, 1) - 32px));
+    }
+    .impactos {
+        grid-template-columns: repeat(2, 1fr);
     }
 }
 </style>

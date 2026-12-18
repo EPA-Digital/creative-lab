@@ -10,7 +10,10 @@
              DashboardLayout.vue -- duplicada a propósito, tiene que correr ya. -->
         <script>try{document.documentElement.setAttribute('data-theme', sessionStorage.getItem('tada-theme')||'dark');}catch(e){}</script>
 
-        <title inertia>{{ config('app.name', 'Laravel') }}</title>
+        <title inertia>EPA</title>
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+        <link rel="alternate icon" href="/favicon.ico" sizes="32x32">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">

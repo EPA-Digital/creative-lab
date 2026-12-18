@@ -9,6 +9,7 @@ import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import InfoTip from '@/Components/InfoTip.vue';
 import { formatNumeroExacto } from '@/motor';
 import { mensajeDeError, notificar } from '@/avisos';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // AF data (2026-11-13, pedido explícito; empieza con Ecuador): el export
 // del pivot de AppsFlyer ya limpio -- sin subtotales, con NC / recompras /
@@ -26,7 +27,6 @@ const props = defineProps({
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const etiquetaMes = (m) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-const mesOpciones = computed(() => props.meses.map((m) => ({ key: m.mes, label: etiquetaMes(m.mes) })));
 function cambiarMes(mes) {
     router.get(`${location.pathname}`, { mes }, { preserveScroll: true });
 }
@@ -212,7 +212,7 @@ const CLASE_FUENTE = { 'TADA PERFORMANCE': 'f-paid', BI: 'f-bi', CRM: 'f-crm', O
 
                 <template v-else>
                     <div class="resumen-filtros filtros" data-tour="af-filtros">
-                        <FiltroDropdown label="Mes" :model-value="mes" :options="mesOpciones" @update:model-value="cambiarMes" />
+                        <SelectorFechas modo="mes" label="Mes" :desde="mes" :meses="meses.map((m) => m.mes)" @cambio="cambiarMes($event.desde)" />
                         <FiltroDropdown v-model="filtroFuente" label="Fuente final" :options="fuenteOpciones" />
                         <FiltroDropdown v-model="filtroCanal" label="Canal" :options="canalOpciones" />
                         <FiltroDropdown v-model="filtroApp" label="App" :options="APP_OPCIONES" />
