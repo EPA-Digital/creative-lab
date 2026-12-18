@@ -8,6 +8,7 @@ import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import InfoTip from '@/Components/InfoTip.vue';
 import { confirmar, mensajeDeError, notificar } from '@/avisos';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // Optimizaciones (2026-11-18, pedido explícito): la bitácora de lo que el
 // equipo hace en las plataformas -- creación, pautas, ajustes de dinero o de
@@ -28,7 +29,6 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
 const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const etiquetaMes = (m) => (m === 'todo' ? 'Todo' : `${MESES[+m.slice(5, 7) - 1].replace(/^./, (c) => c.toUpperCase())} ${m.slice(0, 4)}`);
-const MES_OPCIONES = computed(() => [...props.meses.map((m) => ({ key: m, label: etiquetaMes(m) })), { key: 'todo', label: 'Todo' }]);
 const cambiarMes = (mes) => router.get(location.pathname, { mes }, { preserveScroll: true });
 
 const tipoDe = (k) => props.tipos.find((t) => t.key === k) ?? { label: k, grupo: 'otro' };
@@ -249,7 +249,7 @@ async function importar(e) {
                 </header>
 
                 <div class="resumen-filtros" data-tour="opti-filtros">
-                    <FiltroDropdown label="Mes" :model-value="mes" :options="MES_OPCIONES" @update:model-value="cambiarMes" />
+                    <SelectorFechas modo="mes" label="Mes" :desde="mes" :meses="meses" :extras="[{ key: 'todo', label: 'Todo' }]" @cambio="cambiarMes($event.desde)" />
                     <FiltroDropdown label="Medio" v-model="filtroMedio" :options="MEDIO_OPCIONES" />
                     <FiltroDropdown label="Tipo" v-model="filtroTipo" :options="TIPO_OPCIONES" />
                     <FiltroDropdown label="Responsable" v-model="filtroResp" :options="RESP_OPCIONES" />
@@ -335,10 +335,7 @@ async function importar(e) {
                 <button type="button" class="modal-close" aria-label="Cerrar" @click="modal = false">✕</button>
                 <h2>{{ editando ? 'Editar optimización' : 'Nueva optimización' }}</h2>
                 <form class="form" @submit.prevent="guardar">
-                    <label>
-                        <span class="periodo-label mono">Fecha</span>
-                        <input v-model="form.fecha" type="date" required />
-                    </label>
+                    <SelectorFechas v-model:desde="form.fecha" modo="dia" label="Fecha" variante="campo" />
                     <label>
                         <span class="periodo-label mono">Medio</span>
                         <select v-model="form.medio">
@@ -815,6 +812,16 @@ button.tarjeta:hover,
     }
     .form {
         grid-template-columns: 1fr;
+    }
+}
+
+/* Celular (2026-12-17, sistema responsivo). */
+@media (max-width: 641px) {
+    .resumen {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .resumen > :nth-last-child(-n + 2) {
+        grid-column: 1 / -1;
     }
 }
 </style>

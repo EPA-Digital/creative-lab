@@ -19,6 +19,7 @@ import { fechaHora } from '@/fechas';
 import { descargarPdfBenchmark } from '@/reportePdf';
 import { crearBenchmark, ETIQUETA_KPI, DESCRIPCION_COSTO } from '@/benchmark';
 import { formatNumeroExacto, formatMoneyExacto, FUNNEL_ORDER, opcionesTipoCuenta, etiquetaFiltroTipoCuenta, promediosDeGrupo, etiquetaFunnel } from '@/motor';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 const props = defineProps({
     pais: String,
@@ -43,12 +44,6 @@ const props = defineProps({
 // 2026-08-12 el controller acota `resultados` a un único mes por consulta
 // (con 8 meses de backfill, traer todos a la vez ya no tiene sentido: un
 // creativo tiene un resultado por mes, no uno solo).
-const MESES_LABEL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-function formatMesLabel(mesIso) {
-    const [anio, mes] = mesIso.split('-').map(Number);
-    return `${MESES_LABEL[mes - 1]} ${anio}`;
-}
-const mesOptions = computed(() => (props.mesesDisponibles || []).map((m) => ({ key: m, label: formatMesLabel(m) })));
 function cambiarMes(nuevoMes) {
     router.get(window.location.pathname, { mes: nuevoMes }, { preserveState: true, preserveScroll: true, replace: true });
 }
@@ -89,19 +84,7 @@ function verPorDia() {
     const fin = props.rangoDiarioMax;
     irARango(restarDias(fin, 6), fin);
 }
-const ATAJOS_DIA = [
-    { key: 'dia', label: 'Último día', rango: (fin) => [fin, fin] },
-    { key: 'semana', label: 'Últimos 7 días', rango: (fin) => [restarDias(fin, 6), fin] },
-    { key: 'mes', label: 'Todo el mes', rango: (fin) => [`${fin.slice(0, 7)}-01`, fin] },
-];
-function atajoActivo(atajo) {
-    const [d, h] = atajo.rango(props.rangoDiarioMax || '');
-    return usandoRango.value && props.desde === d && props.hasta === h;
-}
-function aplicarAtajo(atajo) {
-    const [d, h] = atajo.rango(props.rangoDiarioMax);
-    irARango(d, h);
-}
+// Los atajos (último día, 7 días, este mes…) viven en SelectorFechas (2026-12-17).
 const ultimaActualizacionTexto = computed(() => (props.ultimaActualizacion ? fechaHora(props.ultimaActualizacion) : ''));
 
 // Puerto literal de METRICAS_RANKING + calcularRanking + ETIQUETA_CORTA_POR_
@@ -647,16 +630,16 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydownGlobal));
                         </button>
                     </div>
                 </div>
-                <FiltroDropdown v-if="!usandoRango" label="Mes" :modelValue="mes" :options="mesOptions" @update:modelValue="cambiarMes" />
-                <div v-else class="periodo">
-                    <span class="periodo-label mono">Días</span>
-                    <div class="rango-control">
-                        <input v-model="rangoDesde" type="date" aria-label="Desde" :min="rangoDiarioMin" :max="rangoDiarioMax" @change="aplicarRango" />
-                        <span class="rango-flecha">→</span>
-                        <input v-model="rangoHasta" type="date" aria-label="Hasta" :min="rangoDiarioMin" :max="rangoDiarioMax" @change="aplicarRango" />
-                        <button v-for="a in ATAJOS_DIA" :key="a.key" type="button" class="chip" :class="{ activo: atajoActivo(a) }" @click="aplicarAtajo(a)">{{ a.label }}</button>
-                    </div>
-                </div>
+                <SelectorFechas v-if="!usandoRango" modo="mes" label="Mes" :desde="mes" :meses="mesesDisponibles" @cambio="cambiarMes($event.desde)" />
+                <SelectorFechas
+                    v-else
+                    v-model:desde="rangoDesde"
+                    v-model:hasta="rangoHasta"
+                    label="Días"
+                    :min="rangoDiarioMin"
+                    :max="rangoDiarioMax"
+                    @cambio="aplicarRango"
+                />
                 <FiltroDropdown v-if="filtroTipoCampania.visible.value" label="Tipo de campaña" v-model="tipoCampaniaSeleccionado" :options="filtroTipoCampania.opciones.value" :counts="filtroTipoCampania.counts.value" />
                 <FiltroDropdown label="Plataforma" v-model="plataformaSeleccionada" :options="PLATAFORMA_OPCIONES" :counts="plataformaCounts" />
                 <FiltroDropdown :label="etiquetaFiltroTipoCuenta()" v-model="tipoCuentaSeleccionado" :options="opcionesTipoCuenta(pais)" :counts="tipoCuentaCounts" />

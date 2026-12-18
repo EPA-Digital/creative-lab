@@ -2758,3 +2758,84 @@ button.video-play-overlay:disabled {
 html.tour-forzar-lapiz .tabla.pacing tbody tr:nth-child(-n + 3) .lapiz {
     opacity: 1;
 }
+
+/* =====================================================================
+   Responsivo (2026-12-17, pedido explícito: "todo el sistema responsivo").
+   Cada pestaña tiene su page chrome scoped con los mismos nombres
+   (.page-inner, .header, .title…); estas reglas les ganan con un selector
+   más largo (.app-shell .app-content …) para no tocar página por página
+   lo que es igual en todas. Lo propio de cada pestaña vive en su archivo.
+   ===================================================================== */
+@media (max-width: 900px) {
+    .app-shell .app-content .page-inner {
+        padding: 20px 16px 56px;
+    }
+    .app-shell .app-content .header {
+        flex-wrap: wrap;
+    }
+    .app-shell .app-content .header > * {
+        min-width: 0;
+    }
+    .app-shell .app-content .resumen-filtros {
+        flex-wrap: wrap;
+    }
+    /* Tablas: scroll horizontal dentro de su panel, no de toda la página. */
+    .app-shell .app-content table {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .app-shell .app-content pre,
+    .app-shell .app-content code {
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+    .app-shell .app-content img,
+    .app-shell .app-content svg,
+    .app-shell .app-content video,
+    .app-shell .app-content canvas {
+        max-width: 100%;
+    }
+    .modal-overlay .modal {
+        width: calc(100vw / var(--zoom-factor) - 24px);
+        max-width: none;
+        flex-direction: column;
+    }
+}
+@media (max-width: 640px) {
+    .app-shell .app-content .title {
+        font-size: 24px;
+    }
+    .app-shell .app-content .filtro-dropdown {
+        flex: 1 1 150px;
+        min-width: 0;
+    }
+    .app-shell .app-content .filtro-dropdown-btn {
+        min-width: 0;
+        width: 100%;
+    }
+    .app-shell .app-content .import-grid {
+        grid-template-columns: 1fr;
+    }
+    .app-shell .app-content .import-actions,
+    .app-shell .app-content .date-range-row,
+    .app-shell .app-content .tipo-cuenta-toggle {
+        flex-wrap: wrap;
+    }
+    .app-shell .app-content .modal-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 640px) {
+    /* Filas de controles (periodo, toggles, chips): que bajen de línea. */
+    .app-shell .app-content .rango-control,
+    .app-shell .app-content .periodo-toggle,
+    .app-shell .app-content .header-derecha,
+    .app-shell .app-content .chips {
+        flex-wrap: wrap;
+    }
+    .app-shell .app-content .header-derecha {
+        width: 100%;
+    }
+}

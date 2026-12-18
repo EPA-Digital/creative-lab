@@ -163,6 +163,8 @@ function alTeclear(e) {
         e.preventDefault();
         if (contraido.value) alternarPanel();
         selectorAbierto.value ? cerrarSelector() : abrirSelector();
+    } else if (e.key === 'Escape' && menuMovil.value && !selectorAbierto.value && !menuUsuario.value) {
+        menuMovil.value = false;
     } else if (e.key === 'Escape' && (selectorAbierto.value || menuUsuario.value)) {
         cerrarSelector();
         menuUsuario.value = false;
@@ -183,6 +185,8 @@ function cerrarSesion() {
 }
 
 const ICONOS = {
+    menu: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
+    cerrar: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     usuario: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
     chevrons: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>',
     check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>',
@@ -240,9 +244,25 @@ function alternarPanel() {
     } catch { /* localStorage no disponible */ }
 }
 
+// Celular (2026-12-17, "todo el sistema responsivo"): debajo de 900px el
+// rail es un cajón que se abre con el botón de la barra superior y se
+// cierra al navegar.
+const MQ_MOVIL = '(max-width: 900px)';
+const esMovil = ref(false);
+const menuMovil = ref(false);
+let mq = null;
+const alCambiarMq = () => {
+    esMovil.value = !!mq?.matches;
+    if (!esMovil.value) menuMovil.value = false;
+};
+let quitarNavegacion = null;
+
 // Tour guiado (2026-12-07): el motor vive en app.js y pide cosas por eventos.
 function alEventoTour(e) {
-    if (e.detail?.accion === 'expandir-menu' && contraido.value) contraido.value = false;
+    if (e.detail?.accion === 'expandir-menu') {
+        if (contraido.value) contraido.value = false;
+        if (esMovil.value) menuMovil.value = true;
+    }
 }
 function repetirTour() {
     menuUsuario.value = false;
@@ -250,6 +270,10 @@ function repetirTour() {
 }
 
 onMounted(() => {
+    mq = window.matchMedia(MQ_MOVIL);
+    alCambiarMq();
+    mq.addEventListener('change', alCambiarMq);
+    quitarNavegacion = router.on('navigate', () => (menuMovil.value = false));
     window.addEventListener('tada-tour', alEventoTour);
     iniciarPresencia(usePage().props.auth?.inactividad_min);
     document.addEventListener('click', alClicFuera);
@@ -260,6 +284,8 @@ onMounted(() => {
     } catch { /* localStorage no disponible */ }
 });
 onBeforeUnmount(() => {
+    mq?.removeEventListener('change', alCambiarMq);
+    quitarNavegacion?.();
     window.removeEventListener('tada-tour', alEventoTour);
     document.removeEventListener('click', alClicFuera);
     document.removeEventListener('keydown', alTeclear);
@@ -267,13 +293,30 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="app-shell">
-        <aside class="panel" :class="{ contraido }">
+    <div class="app-shell" :class="{ 'menu-movil-abierto': menuMovil }">
+        <!-- Barra superior en celular (2026-12-17): el rail se vuelve un cajón. -->
+        <header class="barra-movil">
+            <button type="button" class="icono-btn" aria-label="Abrir menú" :aria-expanded="menuMovil" @click="menuMovil = true">
+                <span v-html="ICONOS.menu" />
+            </button>
+            <a href="/" class="logo-epa" aria-label="Inicio">
+                <img src="/images/epa-logo-crop.png" alt="EPA" />
+            </a>
+            <span class="barra-movil-texto">
+                <span class="selector-nombre">{{ cuentaActual?.nombre }}</span>
+                <span class="selector-sub">{{ nombrePais }}</span>
+            </span>
+        </header>
+        <div v-if="menuMovil" class="fondo-movil" aria-hidden="true" @click="menuMovil = false" />
+        <aside class="panel" :class="{ contraido: contraido && !esMovil, 'movil-abierto': menuMovil }">
             <div class="panel-top">
                 <a href="/" class="logo-epa" aria-label="Inicio" title="Inicio">
                     <img src="/images/epa-logo-crop.png" alt="EPA" />
                 </a>
-                <button type="button" class="icono-btn" :aria-label="contraido ? 'Expandir menú' : 'Contraer menú'" :title="contraido ? 'Expandir menú' : 'Contraer menú'" @click="alternarPanel">
+                <button type="button" class="icono-btn solo-movil" aria-label="Cerrar menú" @click="menuMovil = false">
+                    <span v-html="ICONOS.cerrar" />
+                </button>
+                <button type="button" class="icono-btn solo-escritorio" :aria-label="contraido ? 'Expandir menú' : 'Contraer menú'" :title="contraido ? 'Expandir menú' : 'Contraer menú'" @click="alternarPanel">
                     <span v-html="ICONOS.panel" />
                 </button>
             </div>
@@ -1053,5 +1096,72 @@ onBeforeUnmount(() => {
 .app-content {
     flex: 1;
     min-width: 0;
+}
+
+/* --- Celular / tablet chica (2026-12-17) ------------------------------------------- */
+.barra-movil,
+.solo-movil,
+.fondo-movil {
+    display: none;
+}
+@media (max-width: 900px) {
+    .app-shell {
+        flex-direction: column;
+    }
+    .barra-movil {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+    }
+    .barra-movil .logo-epa img {
+        height: 28px;
+    }
+    .barra-movil-texto {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        line-height: 1.2;
+    }
+    .barra-movil-texto > span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .solo-movil {
+        display: inline-flex;
+    }
+    .solo-escritorio {
+        display: none;
+    }
+    .fondo-movil {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 39;
+        background: var(--overlay);
+    }
+    .panel {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: min(300px, 86vw);
+        z-index: 40;
+        transform: translateX(-105%);
+        transition: transform 0.2s ease;
+        box-shadow: var(--shadow);
+    }
+    .panel.movil-abierto {
+        transform: none;
+    }
+    .app-content {
+        width: 100%;
+    }
 }
 </style>

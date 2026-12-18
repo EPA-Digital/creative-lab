@@ -13,6 +13,7 @@ import { formatMoneyExacto, formatNumeroExacto, opcionesTipoCuenta, etiquetaFilt
 import { ETIQUETA_KPI } from '@/benchmark';
 import { descargarPdfComparacion } from '@/reportePdf';
 import { mensajeDeError } from '@/avisos';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 const props = defineProps({
     pais: { type: String, required: true },
@@ -21,9 +22,7 @@ const props = defineProps({
 });
 
 const MESES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const MESES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const mesCorto = (m) => `${MESES_CORTO[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-const mesOptions = computed(() => [...props.mesesDisponibles].reverse().map((m) => ({ key: m, label: `${MESES_LARGO[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}` })));
 
 const MAX = 4;
 const ultimo = props.mesesDisponibles.at(-1) ?? null;
@@ -144,7 +143,7 @@ function abrir(c, mes) {
                         <button v-if="g.q" type="button" class="buscador-limpiar" aria-label="Limpiar búsqueda" @click="g.q = ''">×</button>
                     </div>
                 </div>
-                <FiltroDropdown label="Mes" v-model="g.mes" :options="mesOptions" />
+                <SelectorFechas v-model:desde="g.mes" modo="mes" label="Mes" :meses="mesesDisponibles" />
                 <button v-if="grupos.length > 2" type="button" class="cg-quitar" :aria-label="`Quitar grupo ${i + 1}`" title="Quitar grupo" @click="quitar(i)">×</button>
             </div>
             <button v-if="grupos.length < MAX" type="button" class="modal-copy-btn cg-agregar" @click="agregar">+ Agregar grupo</button>
@@ -583,5 +582,13 @@ td.ganador .cg-valor {
     white-space: nowrap;
     vertical-align: bottom;
     margin-right: 6px;
+}
+
+/* Celular (2026-12-17, sistema responsivo). */
+@media (max-width: 640px) {
+    .cg-campo {
+        min-width: 0;
+        width: 100%;
+    }
 }
 </style>

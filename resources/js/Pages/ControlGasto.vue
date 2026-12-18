@@ -9,6 +9,7 @@ import BotonAyuda from '@/Components/Tour/BotonAyuda.vue';
 import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import { mensajeDeError, notificar } from '@/avisos';
 import { etiquetaFunnel } from '@/motor';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // Control de gasto (2026-11-18, pedido explícito; diseño "Daily Control de
 // Gasto" de México llevado a todos los países): alertas arriba en carrusel,
@@ -530,7 +531,7 @@ const pctEntero = (v) => (v === null || v === undefined ? '—' : `${Math.round(
                         <span class="periodo-label mono">Día</span>
                         <div class="rango-control">
                             <button type="button" class="paso" aria-label="Día anterior" @click="verAlDia(sumarDias(corte, -1))">‹</button>
-                            <input type="date" aria-label="Día" :max="ayerReal" :value="corte" @change="verAlDia($event.target.value)" />
+                            <SelectorFechas modo="dia" :desde="corte" :max="ayerReal" @cambio="verAlDia($event.desde)" />
                             <button type="button" class="paso" aria-label="Día siguiente" :disabled="corte >= ayerReal" @click="verAlDia(sumarDias(corte, 1))">›</button>
                             <button type="button" class="chip" :class="{ activo: corte === sugerido }" @click="verAlDia(null)">Último con datos</button>
                         </div>
@@ -1971,6 +1972,26 @@ const pctEntero = (v) => (v === null || v === undefined ? '—' : `${Math.round(
 @media (max-width: 640px) {
     .page-inner {
         padding: 20px 16px 48px;
+    }
+}
+
+/* Celular (2026-12-17, sistema responsivo). */
+@media (max-width: 640px) {
+    .historico,
+    .metas-grid,
+    .kpis-dia,
+    .stats {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .optis-lista li {
+        grid-template-columns: 44px minmax(0, 1fr);
+    }
+    .optis-lista li > :nth-child(n + 3) {
+        grid-column: 2;
+    }
+    .rango-control,
+    .periodo-toggle {
+        flex-wrap: wrap;
     }
 }
 </style>

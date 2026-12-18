@@ -10,6 +10,7 @@ import FiltroDropdown from '@/Components/FiltroDropdown.vue';
 import CeldaEditable from '@/Components/Daily/CeldaEditable.vue';
 import { confirmar, mensajeDeError, notificar } from '@/avisos';
 import { etiquetaFunnel } from '@/motor';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // Daily (2026-11-18, pedido explícito): la pestaña daily del Daily Cuentas
 // con el diseño híbrido elegido -- arriba el pacing del mes y las metas,
@@ -35,16 +36,18 @@ const props = defineProps({
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const etiquetaMes = (m) => `${MESES[+m.slice(5, 7) - 1].replace(/^./, (c) => c.toUpperCase())} ${m.slice(0, 4)}`;
-const MES_OPCIONES = computed(() => props.meses.map((m) => ({ key: m, label: etiquetaMes(m) })));
 const cambiarMes = (mes) => router.get(location.pathname, { mes, tipo: props.tipo }, { preserveScroll: true });
 const variosTipos = computed(() => props.tipos.length > 1);
 const nombreTipo = computed(() => props.tipos.find((t) => t.key === props.tipo)?.label ?? 'Paid');
 function cambiarTipo(tipo) {
     if (tipo !== props.tipo) router.get(location.pathname, { mes: props.mes, tipo }, { preserveScroll: false });
 }
-function moverTipo(n) {
-    const i = props.tipos.findIndex((t) => t.key === props.tipo);
-    cambiarTipo(props.tipos[(i + n + props.tipos.length) % props.tipos.length].key);
+// Flechas a los lados (2026-12-17, pedido explícito): mes anterior / siguiente
+// del mismo Daily. Paid / BI se cambia con el toggle junto al título.
+function mesVecino(n) {
+    const [a, m] = props.mes.split('-').map(Number);
+    const d = new Date(a, m - 1 + n, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 // "Ver al día": recalcula el Daily a ese corte (null = último día con datos completos).
 const verAlDia = (al) => router.get(location.pathname, { mes: props.mes, tipo: props.tipo, ...(al ? { al } : {}) }, { preserveScroll: true, preserveState: true });
@@ -128,6 +131,11 @@ function editarPlan(campo, valor) {
     if (campo === 'notas') v = String(valor ?? '').trim() || null;
     if (v === (props.plan?.[campo] ?? null) || (campo.startsWith('fecha_') && !v)) return;
     guardar(`${location.pathname}/${props.mes}/plan`, { [campo]: v, tipo: props.tipo });
+}
+// Inicio y fin en una sola llamada (el selector entrega el rango completo).
+function editarPeriodo({ desde, hasta }) {
+    if (desde === props.fechas?.inicio && hasta === props.fechas?.fin) return;
+    guardar(`${location.pathname}/${props.mes}/plan`, { fecha_inicio: desde, fecha_fin: hasta, tipo: props.tipo });
 }
 function quitar(c) {
     confirmar({
@@ -282,8 +290,8 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
     <Head :title="`Daily ${variosTipos ? nombreTipo + ' ' : ''}— ${nombrePais(pais)}`" />
 
     <DashboardLayout :pais="pais" vista-activa="daily">
-        <div class="page" :class="{ 'con-flechas': variosTipos }">
-            <button v-if="variosTipos" type="button" class="flecha-daily izq" :aria-label="`Ir al Daily ${tipos.find((t) => t.key !== tipo)?.label}`" @click="moverTipo(-1)">‹</button>
+        <div class="page con-flechas">
+            <button type="button" class="flecha-daily izq" :aria-label="`Ir a ${etiquetaMes(mesVecino(-1))}`" :title="etiquetaMes(mesVecino(-1))" @click="cambiarMes(mesVecino(-1))">‹</button>
             <div class="page-inner">
                 <header class="header">
                     <div>
@@ -306,7 +314,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                     </div>
                     <div class="header-derecha">
                         <span v-if="guardando" class="guardando mono">Guardando…</span>
-                        <FiltroDropdown label="Mes" :model-value="mes" :options="MES_OPCIONES" data-tour="daily-mes" @update:model-value="cambiarMes" />
+                        <SelectorFechas modo="mes" label="Mes" :desde="mes" :meses="meses" data-tour="daily-mes" @cambio="cambiarMes($event.desde)" />
                     </div>
                 </header>
 
@@ -324,19 +332,12 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                 <template v-else>
                     <!-- Periodo y día de corte -->
                     <div class="resumen-filtros periodo-fila">
-                        <div class="periodo">
-                            <span class="periodo-label mono">Periodo</span>
-                            <div class="rango-control">
-                                <input type="date" aria-label="Inicio" :value="fechas.inicio" @change="editarPlan('fecha_inicio', $event.target.value)" />
-                                <span class="rango-flecha">→</span>
-                                <input type="date" aria-label="Fin" :value="fechas.fin" @change="editarPlan('fecha_fin', $event.target.value)" />
-                            </div>
-                        </div>
+                        <SelectorFechas label="Periodo" :desde="fechas.inicio" :hasta="fechas.fin" @cambio="editarPeriodo" />
                         <div class="periodo">
                             <span class="periodo-label mono">Ver al día</span>
                             <div class="rango-control">
                                 <button type="button" class="paso" aria-label="Día anterior" :disabled="fechas.ayer <= fechas.inicio" @click="verAlDia(sumarDias(fechas.ayer, -1))">‹</button>
-                                <input type="date" aria-label="Ver al día" :min="fechas.inicio" :max="fechas.fin" :value="fechas.ayer" @change="verAlDia($event.target.value)" />
+                                <SelectorFechas modo="dia" :desde="fechas.ayer" :min="fechas.inicio" :max="fechas.fin" @cambio="verAlDia($event.desde)" />
                                 <button type="button" class="paso" aria-label="Día siguiente" :disabled="fechas.ayer >= fechas.fin" @click="verAlDia(sumarDias(fechas.ayer, 1))">›</button>
                                 <button type="button" class="chip" :class="{ activo: fechas.ayer === fechas.sugerido }" @click="verAlDia(null)">Último con datos</button>
                             </div>
@@ -764,7 +765,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
                     </section>
                 </template>
             </div>
-            <button v-if="variosTipos" type="button" class="flecha-daily der" :aria-label="`Ir al Daily ${tipos.find((t) => t.key !== tipo)?.label}`" @click="moverTipo(1)">›</button>
+            <button type="button" class="flecha-daily der" :aria-label="`Ir a ${etiquetaMes(mesVecino(1))}`" :title="etiquetaMes(mesVecino(1))" @click="cambiarMes(mesVecino(1))">›</button>
         </div>
 
         <div v-if="modalAgregar" class="modal-overlay" @click.self="modalAgregar = false" @keydown.esc="modalAgregar = false">
@@ -867,7 +868,7 @@ const anchoBarra = (v) => `${Math.min(100, Math.max(0, (v ?? 0) * 100))}%`;
     color: var(--text-faint);
 }
 
-/* Daily Paid / Daily BI: flechas a los lados y marca junto al título */
+/* Flechas a los lados (mes anterior / siguiente) y marca junto al título */
 .page.con-flechas {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) 44px;
@@ -1769,6 +1770,46 @@ tr.apagada .fija small {
 @media (max-width: 640px) {
     .page-inner {
         padding: 20px 16px 48px;
+    }
+    /* En celular las flechas de mes flotan a los lados y no le quitan ancho a la página. */
+    .page.con-flechas {
+        display: block;
+    }
+    .flecha-daily {
+        position: fixed;
+        top: calc(50vh / var(--zoom-factor, 1));
+        margin-top: 0;
+        z-index: 30;
+        width: 32px;
+        height: 32px;
+        box-shadow: var(--shadow);
+    }
+    .flecha-daily.izq {
+        left: 4px;
+    }
+    .flecha-daily.der {
+        right: 4px;
+    }
+}
+
+/* Celular (2026-12-17, sistema responsivo). */
+@media (max-width: 640px) {
+    .dia-actual {
+        min-width: 0;
+        width: 100%;
+        margin-left: 0;
+    }
+    .rango-control {
+        flex-wrap: wrap;
+    }
+    .dos-columnas,
+    .grid-barras,
+    .tarjetas-medio,
+    .regiones {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .kpis {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 </style>

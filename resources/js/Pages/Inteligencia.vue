@@ -12,6 +12,7 @@ import ComparacionGrupos from '@/Components/Inteligencia/ComparacionGrupos.vue';
 import CreativeModal from '@/Components/Creativo/CreativeModal.vue';
 import { cardDesdeCreativo, placeholderPorTipo, promediosDeGrupo, FUNNEL_ORDER, opcionesTipoCuenta, etiquetaFiltroTipoCuenta, resultadoDeMes, etiquetaFunnel } from '@/motor';
 import InfoTip from '@/Components/InfoTip.vue';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // Inteligencia -- comparación head-to-head de 2-4 creativos (2026-08-27,
 // ver plan). El controller manda el historial COMPLETO de `resultados`
@@ -34,12 +35,6 @@ const props = defineProps({
 const modo = ref('creativos');
 const esEpa = computed(() => (usePage().props.auth?.user?.rol ?? 'cliente') !== 'cliente');
 
-const MESES_LABEL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-function formatMesLabel(mesIso) {
-    const [anio, mes] = mesIso.split('-').map(Number);
-    return `${MESES_LABEL[mes - 1]} ${anio}`;
-}
-const mesOptions = computed(() => (props.mesesDisponibles || []).map((m) => ({ key: m, label: formatMesLabel(m) })));
 function cambiarMes(nuevoMes) {
     router.get(window.location.pathname, { mes: nuevoMes }, { preserveState: true, preserveScroll: true, replace: true });
 }
@@ -202,7 +197,7 @@ const promediosDelAbierto = computed(() => promediosDeGrupo(creativoAbierto.valu
             <template v-else-if="!comparando">
 
                 <div class="resumen-filtros" data-tour="intel-filtros">
-                    <FiltroDropdown label="Mes" :modelValue="mes" :options="mesOptions" @update:modelValue="cambiarMes" />
+                    <SelectorFechas modo="mes" label="Mes" :desde="mes" :meses="mesesDisponibles" @cambio="cambiarMes($event.desde)" />
                     <FiltroDropdown v-if="filtroTipoCampania.visible.value" label="Tipo de campaña" v-model="tipoCampaniaSeleccionado" :options="filtroTipoCampania.opciones.value" :counts="filtroTipoCampania.counts.value" />
                     <FiltroDropdown label="Plataforma" v-model="plataformaSeleccionada" :options="PLATAFORMA_OPCIONES" :counts="plataformaCounts" />
                     <FiltroDropdown :label="etiquetaFiltroTipoCuenta()" v-model="tipoCuentaSeleccionado" :options="opcionesTipoCuenta(pais)" :counts="tipoCuentaCounts" />

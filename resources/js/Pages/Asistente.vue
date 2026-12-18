@@ -19,7 +19,7 @@ const historial = ref(null);
 </script>
 
 <template>
-    <Head title="Asistente" />
+    <Head :title="`Asistente — ${nombrePais(pais)}`" />
     <DashboardLayout :pais="pais" vista-activa="asistente">
         <div class="page">
             <div class="page-inner">

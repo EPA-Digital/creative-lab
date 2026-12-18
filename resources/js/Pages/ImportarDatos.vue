@@ -17,6 +17,7 @@ import { explicarError, horaCorta } from '@/errorCarga';
 import { confirmar, mostrarAlerta } from '@/avisos';
 import { etiquetaMes, seguirTareaMedios } from '@/seguimientoMedios';
 import { formatMoneyExacto, formatNumeroExacto, etiquetaFunnel } from '@/motor';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // Puerto del import-panel de meta.html/tiktok.html ("Cargar datos") -- el
 // hueco real de la migración: antes no había dónde teclear ncTotalReal/
@@ -657,14 +658,14 @@ onMounted(() => cargarResumen());
 
                         <div class="date-range-row" data-tour="carga-rango">
                             <div class="date-field">
-                                <label for="apiMesInput" class="label-con-info">
+                                <label class="label-con-info">
                                     Mes
                                     <InfoTip etiqueta="Qué rango se importa">
                                         Se importa el mes completo ({{ apiDesde }} a {{ apiHasta }}). Para corregir un mes a mano o
                                         un rango parcial, usa la pestaña "Subir CSV".
                                     </InfoTip>
                                 </label>
-                                <input id="apiMesInput" v-model="apiMes" type="month" :min="mesMinimoImportable" />
+                                <SelectorFechas v-model:desde="apiMes" modo="mes" variante="campo" :min="mesMinimoImportable" :max="mesActualIso()" />
                             </div>
                             <span v-if="apiMesBloqueado" class="date-range-error">{{ avisoMesBloqueado }}</span>
                             <span v-if="apiEsMesActual" class="date-range-nota">
@@ -738,19 +739,15 @@ onMounted(() => cargarResumen());
 
                     <div class="date-range-row" data-tour="carga-rango">
                         <div class="date-field">
-                            <label for="desdeInput" class="label-con-info">
-                                Desde
+                            <label class="label-con-info">
+                                Rango
                                 <InfoTip etiqueta="Sobre el rango de fechas">
                                     Se autocompleta con el rango de fechas del CSV. Solo filtra instalaciones/nuevos
                                     clientes/órdenes/venta real (AppsFlyer); costo, CTR y CPM de la API reflejan todo el CSV
                                     subido, sin fecha propia.
                                 </InfoTip>
                             </label>
-                            <input id="desdeInput" v-model="desde" type="date" :min="fechaMinimaImportable" :disabled="!preview" />
-                        </div>
-                        <div class="date-field">
-                            <label for="hastaInput">Hasta</label>
-                            <input id="hastaInput" v-model="hasta" type="date" :min="fechaMinimaImportable" :disabled="!preview" />
+                            <SelectorFechas v-model:desde="desde" v-model:hasta="hasta" variante="campo" :min="fechaMinimaImportable" :disabled="!preview" />
                         </div>
                         <span class="date-range-error">{{ rangoError }}</span>
                         <span class="date-range-nota">
@@ -918,21 +915,7 @@ onMounted(() => cargarResumen());
                             </button>
                         </div>
                         <div v-if="resumenAtajo === 'personalizado'" class="resumen-comparacion-personalizado">
-                            <input
-                                v-model="resumenDesde"
-                                type="date"
-                                :min="resumenRangoMin"
-                                :max="resumenRangoMax"
-                                @change="aplicarPersonalizado"
-                            />
-                            <span>→</span>
-                            <input
-                                v-model="resumenHasta"
-                                type="date"
-                                :min="resumenRangoMin"
-                                :max="resumenRangoMax"
-                                @change="aplicarPersonalizado"
-                            />
+                            <SelectorFechas v-model:desde="resumenDesde" v-model:hasta="resumenHasta" :min="resumenRangoMin" :max="resumenRangoMax" @cambio="aplicarPersonalizado" />
                         </div>
                     </div>
 

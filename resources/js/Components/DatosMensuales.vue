@@ -7,6 +7,7 @@ import { formatMoneyExacto, formatNumeroExacto, etiquetaFunnel } from '@/motor';
 import { confirmar, notificar } from '@/avisos';
 import { seguirTareaMedios } from '@/seguimientoMedios';
 import { fechaHora } from '@/fechas';
+import SelectorFechas from '@/Components/SelectorFechas.vue';
 
 // "Datos por mes" (2026-10-05, pedido explícito) -- la data importada de un
 // mes como si fuera un Excel: mismas columnas que el sheet de QA, por arte
@@ -67,9 +68,6 @@ function etiquetaMes(m) {
     const [anio, mm] = m.split('-').map(Number);
     return new Date(anio, mm - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
 }
-const mesOpciones = computed(() =>
-    meses.value.map((m) => ({ key: m.mes, label: `${etiquetaMes(m.mes)} · ${formatNumeroExacto(m.anuncios)} anuncios` })),
-);
 const AGRUPAR_OPCIONES = [
     { key: 'arte', label: 'Por arte (como el sheet)' },
     { key: 'anuncio', label: 'Por anuncio (Ad ID)' },
@@ -306,7 +304,7 @@ async function abrirEliminar() {
 <template>
     <div class="datos-mensuales">
         <div class="resumen-filtros datos-filtros">
-            <FiltroDropdown v-if="mesOpciones.length" label="Mes" :model-value="mes" :options="mesOpciones" @update:model-value="cambiarMes" />
+            <SelectorFechas v-if="meses.length" modo="mes" label="Mes" :desde="mes" :meses="meses.map((m) => m.mes)" @cambio="cambiarMes($event.desde)" />
             <FiltroDropdown label="Ver" :model-value="agrupar" :options="AGRUPAR_OPCIONES" @update:model-value="cambiarAgrupar" />
             <FiltroDropdown v-model="plataforma" label="Plataforma" :options="PLATAFORMA_OPCIONES" />
             <FiltroDropdown v-model="funnel" label="Etapa" :options="funnelOpciones" />
